@@ -137,7 +137,7 @@ class PasswordController extends Controller
         $hashedPassword = password_hash($newPassword, PASSWORD_DEFAULT);
 
         try {
-            $stmt = $this->db->prepare('UPDATE users SET password = :password WHERE email = :email');
+            $stmt = $this->db->prepare('UPDATE users SET password = :password, session_version = session_version + 1 WHERE email = :email');
             $stmt->execute(['password' => $hashedPassword, 'email' => $row['email']]);
             $stmt = $this->db->prepare('DELETE FROM password_resets WHERE email = :email');
             $stmt->execute(['email' => $row['email']]);
@@ -147,8 +147,7 @@ class PasswordController extends Controller
             return;
         }
 
-        session_regenerate_id(true);
-        $_SESSION['flash_success'] = 'Password reset successfully.';
+        $_SESSION['flash_success'] = 'Password reset successfully. Please login.';
         $this->redirect('/login');
     }
 }

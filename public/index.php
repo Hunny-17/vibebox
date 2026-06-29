@@ -8,6 +8,16 @@ require_once __DIR__ . '/../core/ErrorHandler.php';
 
 ErrorHandler::init();
 
+$isSecure = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+session_set_cookie_params([
+    'lifetime' => SESSION_LIFETIME,
+    'path'     => '/',
+    'domain'   => '',
+    'secure'   => $isSecure,
+    'httponly' => true,
+    'samesite' => 'Lax',
+]);
+
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
@@ -19,6 +29,10 @@ catch (PDOException $e) {
     $db->exec('ALTER TABLE users ADD COLUMN is_banned TINYINT(1) NOT NULL DEFAULT 0');
     $db->exec("UPDATE users SET is_banned = 0 WHERE is_banned IS NULL");
     $db->exec('ALTER TABLE users ADD COLUMN remember_token VARCHAR(128) DEFAULT NULL');
+}
+try { $db->query('SELECT session_version FROM users LIMIT 1'); }
+catch (PDOException $e) {
+    $db->exec("ALTER TABLE users ADD COLUMN session_version INT NOT NULL DEFAULT 1");
 }
 try { $db->query('SELECT id FROM listen_history LIMIT 1'); }
 catch (PDOException $e) {

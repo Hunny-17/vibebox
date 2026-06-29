@@ -15,9 +15,7 @@ class Middleware
                 $userModel = new User($db);
                 $user = $userModel->findByRememberToken(hash('sha256', $_COOKIE['remember_token']));
                 if ($user && empty($user['is_banned'])) {
-                    $_SESSION['user_id']   = $user['id'];
-                    $_SESSION['username']  = $user['username'];
-                    $_SESSION['role']      = $user['role'];
+                    self::createSession($user);
                     return;
                 }
             }
@@ -27,15 +25,32 @@ class Middleware
         }
 
         $db  = Database::getInstance();
-        $stmt = $db->prepare('SELECT is_banned FROM users WHERE id = :id');
+        $stmt = $db->prepare('SELECT is_banned, session_version FROM users WHERE id = :id');
         $stmt->execute(['id' => $_SESSION['user_id']]);
         $user = $stmt->fetch(PDO::FETCH_ASSOC);
-        if ($user && !empty($user['is_banned'])) {
-            session_destroy();
-            setcookie('remember_token', '', time() - 3600, '/', '', false, true);
+
+        if (!$user || !empty($user['is_banned'])) {
+            self::destroySession();
             header('Location: ' . BASE_URL . '/login');
             exit;
         }
+
+        $storedVersion = (int) ($user['session_version'] ?? 1);
+        $sessionVersion = (int) ($_SESSION['_session_version'] ?? 0);
+        if ($sessionVersion > 0 && $sessionVersion !== $storedVersion) {
+            self::destroySession();
+            header('Location: ' . BASE_URL . '/login');
+            exit;
+        }
+
+        $lastActivity = $_SESSION['_last_activity'] ?? 0;
+        if ($lastActivity > 0 && (time() - $lastActivity) > SESSION_TIMEOUT) {
+            self::destroySession();
+            header('Location: ' . BASE_URL . '/login');
+            exit;
+        }
+
+        $_SESSION['_last_activity'] = time();
     }
 
     public static function requireAdmin(): void
@@ -60,5 +75,23 @@ class Middleware
             header('Location: ' . BASE_URL . '/songs');
             exit;
         }
+    }
+
+    public static function createSession(array $user): void
+    {
+        session_regenerate_id(true);
+        $_SESSION['user_id']          = (int) $user['id'];
+        $_SESSION['username']         = $user['username'];
+        $_SESSION['role']             = $user['role'];
+        $_SESSION['_session_version'] = (int) ($user['session_version'] ?? 1);
+        $_SESSION['_last_activity']   = time();
+    }
+
+    public static function destroySession(): void
+    {
+        $_SESSION = [];
+        setcookie(session_name(), '', time() - 3600, '/', '', false, true);
+        setcookie('remember_token', '', time() - 3600, '/', '', false, true);
+        session_destroy();
     }
 }

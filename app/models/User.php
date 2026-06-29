@@ -77,7 +77,13 @@ class User extends Model
 
     public function setBanned(int $id, bool $banned): bool
     {
-        $stmt = $this->db->prepare('UPDATE users SET is_banned = :ban WHERE id = :id');
+        $stmt = $this->db->prepare('UPDATE users SET is_banned = :ban, session_version = session_version + 1 WHERE id = :id');
         return $stmt->execute(['ban' => $banned ? 1 : 0, 'id' => $id]);
+    }
+
+    public function bumpSessionVersion(int $id): bool
+    {
+        $stmt = $this->db->prepare('UPDATE users SET session_version = session_version + 1 WHERE id = :id');
+        return $stmt->execute(['id' => $id]);
     }
 }

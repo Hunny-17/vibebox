@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/../../core/Controller.php';
 require_once __DIR__ . '/../../core/RateLimiter.php';
+require_once __DIR__ . '/../../core/Middleware.php';
 require_once __DIR__ . '/../models/User.php';
 
 class AuthController extends Controller
@@ -41,10 +42,7 @@ class AuthController extends Controller
             $this->redirect('/login');
         }
 
-        session_regenerate_id(true);
-        $_SESSION['user_id']   = $user['id'];
-        $_SESSION['username'] = $user['username'];
-        $_SESSION['role']     = $user['role'];
+        Middleware::createSession($user);
 
         if ($remember) {
             $token = bin2hex(random_bytes(32));
@@ -126,10 +124,7 @@ class AuthController extends Controller
             $userModel = new User($this->db);
             $userModel->updateRememberToken($userId, null);
         }
-        $_SESSION = [];
-        session_regenerate_id(true);
-        setcookie('remember_token', '', time() - 3600, '/', '', false, true);
-        session_destroy();
+        Middleware::destroySession();
         $this->redirect('/login');
     }
 }

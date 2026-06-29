@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../../core/Controller.php';
+require_once __DIR__ . '/../../core/Middleware.php';
 require_once __DIR__ . '/../models/User.php';
 
 class ProfileController extends Controller
@@ -47,9 +48,10 @@ class ProfileController extends Controller
             'id'       => $userId,
         ]);
 
-        session_regenerate_id(true);
-        $_SESSION['flash_success'] = 'Password changed successfully.';
-        $this->redirect('/profile');
+        $userModel->bumpSessionVersion($userId);
+        Middleware::destroySession();
+        $_SESSION['flash_success'] = 'Password changed successfully. Please login again.';
+        $this->redirect('/login');
     }
 
     public function changeUsername(): void

@@ -21,3 +21,6 @@ define('SMTP_USER', Env::get('SMTP_USER', ''));
 define('SMTP_PASS', Env::get('SMTP_PASS', ''));
 define('SMTP_FROM', Env::get('SMTP_FROM', ''));
 define('SMTP_FROM_NAME', Env::get('SMTP_FROM_NAME', 'Vibebox'));
+
+define('SESSION_TIMEOUT', 86400); // 24 hours
+define('SESSION_LIFETIME', 604800); // 7 days max
