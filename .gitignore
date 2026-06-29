@@ -3,3 +3,4 @@ composer.phar
 composer-setup.php
 .env
 storage/ratelimit/
+storage/logs/

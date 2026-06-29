@@ -100,12 +100,18 @@ class AuthController extends Controller
             $this->redirect('/register');
         }
 
-        $userModel->create([
-            'username' => $username,
-            'email'    => $email,
-            'password' => password_hash($password, PASSWORD_DEFAULT),
-            'role'     => 'user',
-        ]);
+        try {
+            $userModel->create([
+                'username' => $username,
+                'email'    => $email,
+                'password' => password_hash($password, PASSWORD_DEFAULT),
+                'role'     => 'user',
+            ]);
+        } catch (PDOException $e) {
+            ErrorHandler::log('AUTH', 'Register failed: ' . $e->getMessage());
+            $_SESSION['flash_error'] = 'Registration failed. Please try again.';
+            $this->redirect('/register');
+        }
 
         session_regenerate_id(true);
         $_SESSION['flash_error'] = null;

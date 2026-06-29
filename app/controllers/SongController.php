@@ -84,7 +84,18 @@ class SongController extends Controller
         }
 
         if (!$file || $file['error'] !== UPLOAD_ERR_OK) {
-            $_SESSION['flash_error'] = 'Please select a valid audio file.';
+            $errorMsg = match ($file['error'] ?? UPLOAD_ERR_NO_FILE) {
+                UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => 'File is too large. Maximum size is 50MB.',
+                UPLOAD_ERR_PARTIAL => 'File was only partially uploaded.',
+                UPLOAD_ERR_NO_FILE => 'Please select a file.',
+                default => 'Upload failed. Please try again.',
+            };
+            $_SESSION['flash_error'] = $errorMsg;
+            $this->redirect('/songs/upload');
+        }
+
+        if ($file['size'] > 52428800) {
+            $_SESSION['flash_error'] = 'File is too large. Maximum size is 50MB.';
             $this->redirect('/songs/upload');
         }
 
@@ -100,23 +111,34 @@ class SongController extends Controller
             mkdir(UPLOAD_PATH, 0755, true);
         }
 
-        $extension = pathinfo($file['name'], PATHINFO_EXTENSION);
-        $filename  = uniqid('song_', true) . '.' . $extension;
-        $dest      = UPLOAD_PATH . $filename;
+        $extension = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+        if (!in_array($extension, ['mp3', 'wav'], true)) {
+            $_SESSION['flash_error'] = 'Only MP3 and WAV files are allowed.';
+            $this->redirect('/songs/upload');
+        }
+
+        $filename = uniqid('song_', true) . '.' . $extension;
+        $dest     = UPLOAD_PATH . $filename;
 
         if (!move_uploaded_file($file['tmp_name'], $dest)) {
             $_SESSION['flash_error'] = 'Failed to upload file.';
             $this->redirect('/songs/upload');
-            RETURN;
         }
 
-        $songModel = new Song($this->db);
-        $songModel->create([
-            'uploaded_by'   => $this->currentUserId(),
-            'title'     => $title,
-            'artist'    => $artist,
-            'file_path' => $filename,
-        ]);
+        try {
+            $songModel = new Song($this->db);
+            $songModel->create([
+                'uploaded_by' => $this->currentUserId(),
+                'title'       => $title,
+                'artist'      => $artist,
+                'file_path'   => $filename,
+            ]);
+        } catch (PDOException $e) {
+            ErrorHandler::log('SONG', 'Create failed after upload: ' . $e->getMessage());
+            @unlink($dest);
+            $_SESSION['flash_error'] = 'Failed to save song. Please try again.';
+            $this->redirect('/songs/upload');
+        }
 
         $this->redirect('/songs');
     }

@@ -8,7 +8,17 @@ class PasswordController extends Controller
 {
     public function forgotForm(): void
     {
+        $this->cleanupExpiredTokens();
         $this->view('auth/forgot', ['title' => 'Forgot Password']);
+    }
+
+    private function cleanupExpiredTokens(): void
+    {
+        try {
+            $this->db->exec('DELETE FROM password_resets WHERE expires_at <= NOW()');
+        } catch (PDOException $e) {
+            ErrorHandler::log('PASSWORD', 'Cleanup expired tokens failed: ' . $e->getMessage());
+        }
     }
 
     public function forgot(): void
@@ -22,8 +32,14 @@ class PasswordController extends Controller
             return;
         }
 
-        $stmt = $this->db->prepare('SELECT id FROM users WHERE email = :email LIMIT 1');
-        $stmt->execute(['email' => $email]);
+        try {
+            $stmt = $this->db->prepare('SELECT id FROM users WHERE email = :email LIMIT 1');
+            $stmt->execute(['email' => $email]);
+        } catch (PDOException $e) {
+            ErrorHandler::log('PASSWORD', 'DB error in forgot: ' . $e->getMessage());
+            $this->view('auth/forgot', ['title' => 'Forgot Password', 'error' => 'Something went wrong. Please try again.']);
+            return;
+        }
 
         if (!$stmt->fetch()) {
             $this->view('auth/forgot', ['title' => 'Forgot Password', 'error' => 'No account found with that email.']);
@@ -32,14 +48,25 @@ class PasswordController extends Controller
 
         $token = bin2hex(random_bytes(32));
 
-        $stmt = $this->db->prepare(
-            'INSERT INTO password_resets (email, token, expires_at) VALUES (:email, :token, DATE_ADD(NOW(), INTERVAL 1 HOUR))'
-        );
-        $stmt->execute(['email' => $email, 'token' => $token]);
+        try {
+            $stmt = $this->db->prepare(
+                'INSERT INTO password_resets (email, token, expires_at) VALUES (:email, :token, DATE_ADD(NOW(), INTERVAL 1 HOUR))'
+            );
+            $stmt->execute(['email' => $email, 'token' => $token]);
+        } catch (PDOException $e) {
+            ErrorHandler::log('PASSWORD', 'Insert reset token failed: ' . $e->getMessage());
+            $this->view('auth/forgot', ['title' => 'Forgot Password', 'error' => 'Something went wrong. Please try again.']);
+            return;
+        }
 
-        Mailer::sendResetLink($email, $token);
+        $sent = Mailer::sendResetLink($email, $token);
 
-        $_SESSION['flash_success'] = 'Check your email for the reset link.';
+        if (!$sent) {
+            ErrorHandler::log('PASSWORD', 'Failed to send reset email to: ' . $email);
+            $_SESSION['flash_success'] = 'If the email exists, a reset link has been sent.';
+        } else {
+            $_SESSION['flash_success'] = 'Check your email for the reset link.';
+        }
         $this->redirect('/forgot-password');
     }
 
@@ -89,11 +116,17 @@ class PasswordController extends Controller
             return;
         }
 
-        $stmt = $this->db->prepare(
-            'SELECT email FROM password_resets WHERE token = :token AND expires_at > NOW() LIMIT 1'
-        );
-        $stmt->execute(['token' => $token]);
-        $row = $stmt->fetch();
+        try {
+            $stmt = $this->db->prepare(
+                'SELECT email FROM password_resets WHERE token = :token AND expires_at > NOW() LIMIT 1'
+            );
+            $stmt->execute(['token' => $token]);
+            $row = $stmt->fetch();
+        } catch (PDOException $e) {
+            ErrorHandler::log('PASSWORD', 'DB error in reset: ' . $e->getMessage());
+            $this->view('auth/reset', ['title' => 'Reset Password', 'token' => $token, 'error' => 'Something went wrong. Please try again.']);
+            return;
+        }
 
         if (!$row) {
             $_SESSION['flash_success'] = 'Invalid or expired reset link.';
@@ -103,11 +136,16 @@ class PasswordController extends Controller
 
         $hashedPassword = password_hash($newPassword, PASSWORD_DEFAULT);
 
-        $stmt = $this->db->prepare('UPDATE users SET password = :password WHERE email = :email');
-        $stmt->execute(['password' => $hashedPassword, 'email' => $row['email']]);
-
-        $stmt = $this->db->prepare('DELETE FROM password_resets WHERE email = :email');
-        $stmt->execute(['email' => $row['email']]);
+        try {
+            $stmt = $this->db->prepare('UPDATE users SET password = :password WHERE email = :email');
+            $stmt->execute(['password' => $hashedPassword, 'email' => $row['email']]);
+            $stmt = $this->db->prepare('DELETE FROM password_resets WHERE email = :email');
+            $stmt->execute(['email' => $row['email']]);
+        } catch (PDOException $e) {
+            ErrorHandler::log('PASSWORD', 'Reset update failed: ' . $e->getMessage());
+            $this->view('auth/reset', ['title' => 'Reset Password', 'token' => $token, 'error' => 'Something went wrong. Please try again.']);
+            return;
+        }
 
         session_regenerate_id(true);
         $_SESSION['flash_success'] = 'Password reset successfully.';

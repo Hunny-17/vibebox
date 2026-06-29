@@ -43,34 +43,40 @@ class Router
                 continue;
             }
 
-            foreach ($route['middleware'] as $middleware) {
-                Middleware::$middleware();
+            try {
+                foreach ($route['middleware'] as $middleware) {
+                    Middleware::$middleware();
+                }
+
+                $controllerFile = __DIR__ . '/../app/controllers/' . $route['controller'] . '.php';
+
+                if (!file_exists($controllerFile)) {
+                    throw new RuntimeException('Controller file not found: ' . $route['controller']);
+                }
+
+                require_once $controllerFile;
+
+                $controllerClass = $route['controller'];
+                $controller = new $controllerClass($this->db);
+
+                if (!method_exists($controller, $route['action'])) {
+                    throw new RuntimeException('Action not found: ' . $route['controller'] . '@' . $route['action']);
+                }
+
+                $controller->{$route['action']}();
+            } catch (Throwable $e) {
+                ErrorHandler::handleException($e);
             }
-
-            $controllerFile = __DIR__ . '/../app/controllers/' . $route['controller'] . '.php';
-
-            if (!file_exists($controllerFile)) {
-                http_response_code(500);
-                echo 'Controller not found.';
-                return;
-            }
-
-            require_once $controllerFile;
-
-            $controllerClass = $route['controller'];
-            $controller = new $controllerClass($this->db);
-
-            if (!method_exists($controller, $route['action'])) {
-                http_response_code(500);
-                echo 'Action not found.';
-                return;
-            }
-
-            $controller->{$route['action']}();
             return;
         }
 
         http_response_code(404);
-        echo '404 Not Found';
+
+        $viewFile = __DIR__ . '/../app/views/errors/404.php';
+        if (file_exists($viewFile)) {
+            require $viewFile;
+        } else {
+            echo '<h1>404 — Page Not Found</h1>';
+        }
     }
 }
