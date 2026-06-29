@@ -1,0 +1,163 @@
+<?php
+
+require_once __DIR__ . '/../../core/Model.php';
+
+class Song extends Model
+{
+    private function orderClause(string $sort): string
+    {
+        return match ($sort) {
+            'title_asc'   => 's.title ASC',
+            'title_desc'  => 's.title DESC',
+            'artist_asc'  => 's.artist ASC',
+            'newest'      => 's.created_at DESC',
+            'most_played' => 's.play_count DESC',
+            default       => 's.created_at DESC',
+        };
+    }
+
+    public function findAll(): array
+    {
+        $stmt = $this->db->query(
+             'SELECT s.*, COALESCE(u.username, \'N/A\') AS uploader
+              FROM songs s
+              LEFT JOIN users u ON s.uploaded_by = u.id
+              ORDER BY s.created_at DESC'
+        );
+
+        return $stmt->fetchAll();
+    }
+
+    public function findAllSorted(string $sort, int $limit, int $offset): array
+    {
+        $sql = 'SELECT s.*, u.username AS uploader
+                FROM songs s
+                LEFT JOIN users u ON s.uploaded_by = u.id
+                ORDER BY ' . $this->orderClause($sort) . '
+                LIMIT :limit OFFSET :offset';
+        $stmt = $this->db->prepare($sql);
+        $stmt->bindValue('limit', $limit, PDO::PARAM_INT);
+        $stmt->bindValue('offset', $offset, PDO::PARAM_INT);
+        $stmt->execute();
+
+        return $stmt->fetchAll();
+    }
+
+    public function findAllPaginated(int $limit, int $offset): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT s.*, u.username AS uploader
+             FROM songs s
+             LEFT JOIN users u ON s.uploaded_by = u.id
+             ORDER BY s.created_at DESC
+             LIMIT :limit OFFSET :offset'
+        );
+        $stmt->bindValue('limit', $limit, PDO::PARAM_INT);
+        $stmt->bindValue('offset', $offset, PDO::PARAM_INT);
+        $stmt->execute();
+
+        return $stmt->fetchAll();
+    }
+
+    public function countAll(): int
+    {
+        return (int) $this->db->query('SELECT COUNT(*) FROM songs')->fetchColumn();
+    }
+
+    public function search(string $keyword, string $sort = 'newest'): array
+    {
+        $sql = 'SELECT s.*, u.username AS uploader
+                FROM songs s
+                LEFT JOIN users u ON s.uploaded_by = u.id
+                WHERE s.title LIKE :keyword1 OR s.artist LIKE :keyword2
+                ORDER BY ' . $this->orderClause($sort);
+        $stmt = $this->db->prepare($sql);
+        $like = '%' . $keyword . '%';
+        $stmt->bindValue('keyword1', $like, PDO::PARAM_STR);
+        $stmt->bindValue('keyword2', $like, PDO::PARAM_STR);
+        $stmt->execute();
+
+        return $stmt->fetchAll();
+    }
+
+    public function findByMood(string $mood, string $sort = 'newest'): array
+    {
+        $sql = 'SELECT s.*, u.username AS uploader
+                FROM songs s
+                LEFT JOIN users u ON s.uploaded_by = u.id
+                WHERE s.mood = :mood
+                ORDER BY ' . $this->orderClause($sort);
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute(['mood' => $mood]);
+
+        return $stmt->fetchAll();
+    }
+
+    public function findByUserId(int $userId): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT * FROM songs WHERE uploaded_by = :uploaded_by ORDER BY created_at DESC'
+        );
+        $stmt->execute(['uploaded_by' => $userId]);
+
+        return $stmt->fetchAll();
+    }
+
+    public function findById(int $id): ?array
+    {
+        $stmt = $this->db->prepare('SELECT * FROM songs WHERE id = :id LIMIT 1');
+        $stmt->execute(['id' => $id]);
+
+        $song = $stmt->fetch();
+
+        return $song ?: null;
+    }
+
+    public function create(array $data): int
+    {
+        $stmt = $this->db->prepare(
+            'INSERT INTO songs (uploaded_by, title, artist, file_path, mood, genre, created_at)
+             VALUES (:uploaded_by, :title, :artist, :file_path, :mood, :genre, NOW())'
+        );
+
+        $stmt->execute([
+            'uploaded_by' => $data['uploaded_by'],
+            'title'       => $data['title'],
+            'artist'      => $data['artist'],
+            'file_path'   => $data['file_path'],
+            'mood'        => $data['mood'] ?? null,
+            'genre'       => $data['genre'] ?? null,    
+        ]);
+
+        return (int) $this->db->lastInsertId();
+    }
+
+    public function update(int $id, array $data): bool
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE songs SET title = :title, artist = :artist, mood = :mood, genre = :genre WHERE id = :id'
+        );
+        $stmt->bindValue('title', $data['title'], PDO::PARAM_STR);
+        $stmt->bindValue('artist', $data['artist'], PDO::PARAM_STR);
+        $stmt->bindValue('mood', $data['mood'] ?? null, PDO::PARAM_STR);
+        $stmt->bindValue('genre', $data['genre'] ?? null, PDO::PARAM_STR);
+        $stmt->bindValue('id', $id, PDO::PARAM_INT);
+        return $stmt->execute();
+    }
+
+    public function deleteById(int $id): bool
+    {
+        $stmt = $this->db->prepare('DELETE FROM songs WHERE id = :id');
+
+        return $stmt->execute(['id' => $id]);
+    }
+
+    public function delete(int $id, int $userId): bool
+    {
+        $stmt = $this->db->prepare(
+            'DELETE FROM songs WHERE id = :id AND uploaded_by = :uploaded_by'
+        );
+
+        return $stmt->execute(['id' => $id, 'uploaded_by' => $userId]);
+    }
+}
