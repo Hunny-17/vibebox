@@ -42,5 +42,6 @@
         </div>
     </main>
 </div>
+<?php require __DIR__ . '/../partials/player_bar.php'; ?>
 </body>
 </html>

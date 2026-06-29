@@ -7,6 +7,8 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/style.css">
     <?php require __DIR__ . '/styles.php'; ?>
+    <script>var BASE_URL = '<?= BASE_URL ?>';</script>
+    <script defer src="<?= BASE_URL ?>/assets/js/player.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
     (function(){var t=localStorage.getItem('vibebox-theme')||'dark';document.documentElement.setAttribute('data-theme',t);})();
@@ -24,21 +26,6 @@
             h.setAttribute('data-theme',c);localStorage.setItem('vibebox-theme',c);
             tb.innerHTML=c==='light'?'\u2606 Light':'Mode';
         });}
-        // Waveform
-        document.querySelectorAll('.song-row audio').forEach(function(a){
-            var row=a.closest('.song-row');if(!row)return;
-            var playCol=row.querySelector('.s-col-play');
-            var wave=document.createElement('span');wave.className='waveform';wave.style.display='none';
-            wave.innerHTML='<span class="waveform-bar"></span><span class="waveform-bar"></span><span class="waveform-bar"></span><span class="waveform-bar"></span><span class="waveform-bar"></span>';
-            if(playCol)playCol.appendChild(wave);
-            var sid=row.getAttribute('data-song-id');
-            a.addEventListener('play',function(){
-                wave.style.display='inline-flex';
-                if(sid){var fd=new FormData();fd.append('song_id',sid);fetch('<?= BASE_URL ?>/history/track',{method:'POST',body:fd});}
-            });
-            a.addEventListener('pause',function(){wave.style.display='none';});
-            a.addEventListener('ended',function(){wave.style.display='none';});
-        });
         // Skeleton hide
         var sk=document.getElementById('skeleton');
         if(sk){sk.style.display='none';}

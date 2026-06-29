@@ -168,9 +168,7 @@ require __DIR__ . '/../partials/head.php'; ?>
                             </form>
                         </span>
                         <span class="s-col-play">
-                            <audio controls preload="none">
-                                <source src="<?= UPLOAD_URL . htmlspecialchars($song['file_path']) ?>" type="audio/mpeg">
-                            </audio>
+                            <button class="play-btn play-btn-sm" data-src="<?= UPLOAD_URL . htmlspecialchars($song['file_path']) ?>" title="Play">▶</button>
                         </span>
                     </div>
                 <?php endforeach; ?>
@@ -211,18 +209,6 @@ require __DIR__ . '/../partials/head.php'; ?>
     </main>
 </div>
 
-<script>
-document.querySelectorAll('.song-row audio').forEach(function(audio) {
-    audio.addEventListener('play', function() {
-        document.querySelectorAll('.song-row').forEach(function(row) {
-            row.classList.remove('playing');
-        });
-        this.closest('.song-row').classList.add('playing');
-    });
-    audio.addEventListener('ended', function() {
-        this.closest('.song-row').classList.remove('playing');
-    });
-});
-</script>
+<?php require __DIR__ . '/../partials/player_bar.php'; ?>
 </body>
 </html>

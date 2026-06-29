@@ -70,24 +70,15 @@
                         </div>
                         <span class="s-col-fav"></span>
                         <span class="s-col-play">
-                            <audio controls preload="none">
-                                <source src="<?= UPLOAD_URL . htmlspecialchars($entry['file_path']) ?>" type="audio/mpeg">
-                            </audio>
+                            <button class="play-btn" data-src="<?= UPLOAD_URL . htmlspecialchars($entry['file_path']) ?>" title="Play">▶</button>
                         </span>
                     </div>
                 <?php endforeach; ?>
             </div>
-            <script>
-            document.querySelectorAll('.song-row audio').forEach(function(a){
-                a.addEventListener('play',function(){
-                    document.querySelectorAll('.song-row').forEach(function(r){r.classList.remove('playing');});
-                    this.closest('.song-row').classList.add('playing');
-                });
-                a.addEventListener('ended',function(){this.closest('.song-row').classList.remove('playing');});
-            });
-            </script>
         <?php endif; ?>
     </main>
 </div>
+
+<?php require __DIR__ . '/../partials/player_bar.php'; ?>
 </body>
 </html>

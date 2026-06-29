@@ -131,9 +131,7 @@
                                         <strong><?= htmlspecialchars($song['title']) ?></strong>
                                         <br><small><?= htmlspecialchars($song['artist']) ?></small>
                                     </div>
-                                    <audio controls preload="none">
-                                        <source src="<?= UPLOAD_URL . htmlspecialchars($song['file_path']) ?>" type="audio/mpeg">
-                                    </audio>
+                                    <button class="play-btn" data-src="<?= UPLOAD_URL . htmlspecialchars($song['file_path']) ?>" title="Play">▶</button>
                                 </div>
                             <?php endforeach; ?>
                         </div>
@@ -154,5 +152,6 @@ function hideRenameForm() {
     document.getElementById('rename-form').style.display = 'none';
 }
 </script>
+<?php require __DIR__ . '/../partials/player_bar.php'; ?>
 </body>
 </html>
