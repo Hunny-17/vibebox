@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/../../core/Controller.php';
 require_once __DIR__ . '/../models/Song.php';
+require_once __DIR__ . '/../models/Album.php';
 require_once __DIR__ . '/../models/User.php';
 
 class AdminController extends Controller
@@ -103,9 +104,12 @@ class AdminController extends Controller
             return;
         }
 
+        $albumModel = new Album($this->db);
+
         $this->view('admin/edit_song', [
             'title'    => 'Edit Song',
             'song'     => $song,
+            'albums'   => $albumModel->findAll(),
             'username' => $_SESSION['username'] ?? '',
         ]);
     }
@@ -116,10 +120,11 @@ class AdminController extends Controller
         $songId = (int) ($_POST['id'] ?? 0);
         $songModel = new Song($this->db);
         $songModel->update($songId, [
-            'title'  => $_POST['title'] ?? '',
-            'artist' => $_POST['artist'] ?? '',
-            'mood'   => $_POST['mood'] ?? '',
-            'genre'  => $_POST['genre'] ?? '',
+            'title'    => $_POST['title'] ?? '',
+            'artist'   => $_POST['artist'] ?? '',
+            'mood'     => $_POST['mood'] ?? '',
+            'genre'    => $_POST['genre'] ?? '',
+            'album_id' => $_POST['album_id'] ?? '',
         ]);
         $_SESSION['flash_success'] = 'Song updated successfully.';
         $this->redirect('/admin/songs');
@@ -218,5 +223,170 @@ class AdminController extends Controller
         }
 
         $this->redirect('/admin/users');
+    }
+
+    public function albums(): void
+    {
+        $albumModel = new Album($this->db);
+
+        $flash = '';
+        if (!empty($_SESSION['flash_success'])) {
+            $flash = $_SESSION['flash_success'];
+            unset($_SESSION['flash_success']);
+        }
+
+        $this->view('admin/albums', [
+            'title'    => 'Manage Albums',
+            'albums'   => $albumModel->findAll(),
+            'username' => $_SESSION['username'] ?? '',
+            'flash'    => $flash,
+        ]);
+    }
+
+    public function createAlbumForm(): void
+    {
+        $this->view('admin/edit_album', [
+            'title'    => 'Create Album',
+            'username' => $_SESSION['username'] ?? '',
+        ]);
+    }
+
+    public function createAlbum(): void
+    {
+        $this->validateCsrf();
+
+        $title  = trim($_POST['title'] ?? '');
+        $artist = trim($_POST['artist'] ?? '');
+
+        if ($title === '' || $artist === '') {
+            $_SESSION['flash_error'] = 'Title and artist are required.';
+            $this->redirect('/admin/albums/create');
+        }
+
+        $coverPath = null;
+        $cover = $_FILES['cover'] ?? null;
+        if ($cover && $cover['error'] === UPLOAD_ERR_OK) {
+            $coverPath = $this->handleCoverUpload($cover);
+            if ($coverPath === false) return;
+        }
+
+        $albumModel = new Album($this->db);
+        $albumModel->create([
+            'title'      => $title,
+            'artist'     => $artist,
+            'cover_path' => $coverPath,
+            'year'       => $_POST['year'] ?? '',
+            'genre'      => $_POST['genre'] ?? '',
+        ]);
+
+        $_SESSION['flash_success'] = 'Album created successfully.';
+        $this->redirect('/admin/albums');
+    }
+
+    public function editAlbumForm(): void
+    {
+        $albumId = (int) ($_GET['id'] ?? 0);
+        $albumModel = new Album($this->db);
+        $album = $albumModel->findById($albumId);
+
+        if (!$album) {
+            $_SESSION['flash_success'] = 'Album not found.';
+            $this->redirect('/admin/albums');
+            return;
+        }
+
+        $this->view('admin/edit_album', [
+            'title'    => 'Edit Album',
+            'album'    => $album,
+            'username' => $_SESSION['username'] ?? '',
+        ]);
+    }
+
+    public function editAlbum(): void
+    {
+        $this->validateCsrf();
+        $albumId = (int) ($_POST['id'] ?? 0);
+
+        $albumModel = new Album($this->db);
+        $album = $albumModel->findById($albumId);
+
+        if (!$album) {
+            $_SESSION['flash_success'] = 'Album not found.';
+            $this->redirect('/admin/albums');
+        }
+
+        $coverPath = $album['cover_path'];
+        $cover = $_FILES['cover'] ?? null;
+        if ($cover && $cover['error'] === UPLOAD_ERR_OK) {
+            $uploaded = $this->handleCoverUpload($cover);
+            if ($uploaded === false) return;
+            $coverPath = $uploaded;
+            if ($album['cover_path']) {
+                @unlink(__DIR__ . '/../../public/uploads/covers/' . $album['cover_path']);
+            }
+        }
+
+        $albumModel->update($albumId, [
+            'title'      => $_POST['title'] ?? '',
+            'artist'     => $_POST['artist'] ?? '',
+            'cover_path' => $coverPath,
+            'year'       => $_POST['year'] ?? '',
+            'genre'      => $_POST['genre'] ?? '',
+        ]);
+
+        $_SESSION['flash_success'] = 'Album updated successfully.';
+        $this->redirect('/admin/albums');
+    }
+
+    public function deleteAlbum(): void
+    {
+        $this->validateCsrf();
+        $albumId = (int) ($_POST['id'] ?? 0);
+
+        if ($albumId > 0) {
+            $albumModel = new Album($this->db);
+            $album = $albumModel->findById($albumId);
+            if ($album && $album['cover_path']) {
+                @unlink(__DIR__ . '/../../public/uploads/covers/' . $album['cover_path']);
+            }
+            $albumModel->deleteById($albumId);
+            $_SESSION['flash_success'] = 'Album deleted successfully.';
+        }
+
+        $this->redirect('/admin/albums');
+    }
+
+    private function handleCoverUpload(array $file): string|false
+    {
+        $allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+        $mime = mime_content_type($file['tmp_name']);
+
+        if (!in_array($mime, $allowed, true)) {
+            $_SESSION['flash_error'] = 'Only JPEG, PNG, WebP, and GIF images are allowed.';
+            $this->redirect($_SERVER['HTTP_REFERER'] ?? '/admin/albums');
+            return false;
+        }
+
+        if ($file['size'] > 2097152) {
+            $_SESSION['flash_error'] = 'Cover image must be under 2MB.';
+            $this->redirect($_SERVER['HTTP_REFERER'] ?? '/admin/albums');
+            return false;
+        }
+
+        $coverDir = __DIR__ . '/../../public/uploads/covers/';
+        if (!is_dir($coverDir)) {
+            mkdir($coverDir, 0755, true);
+        }
+
+        $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+        $filename = 'cover_' . uniqid() . '.' . $ext;
+
+        if (!move_uploaded_file($file['tmp_name'], $coverDir . $filename)) {
+            $_SESSION['flash_error'] = 'Failed to upload cover.';
+            $this->redirect($_SERVER['HTTP_REFERER'] ?? '/admin/albums');
+            return false;
+        }
+
+        return $filename;
     }
 }

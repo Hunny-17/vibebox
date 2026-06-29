@@ -34,6 +34,23 @@ try { $db->query('SELECT session_version FROM users LIMIT 1'); }
 catch (PDOException $e) {
     $db->exec("ALTER TABLE users ADD COLUMN session_version INT NOT NULL DEFAULT 1");
 }
+try { $db->query('SELECT id FROM albums LIMIT 1'); }
+catch (PDOException $e) {
+    $db->exec('CREATE TABLE IF NOT EXISTS albums (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        title VARCHAR(255) NOT NULL,
+        artist VARCHAR(255) NOT NULL,
+        cover_path VARCHAR(255) DEFAULT NULL,
+        year INT DEFAULT NULL,
+        genre VARCHAR(50) DEFAULT NULL,
+        created_at DATETIME NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+}
+try { $db->query('SELECT album_id FROM songs LIMIT 1'); }
+catch (PDOException $e) {
+    $db->exec('ALTER TABLE songs ADD COLUMN album_id INT DEFAULT NULL AFTER genre,
+               ADD FOREIGN KEY (album_id) REFERENCES albums(id) ON DELETE SET NULL');
+}
 try { $db->query('SELECT id FROM listen_history LIMIT 1'); }
 catch (PDOException $e) {
     $db->exec('CREATE TABLE IF NOT EXISTS listen_history (
@@ -57,6 +74,8 @@ $router->get('/logout', 'AuthController', 'logout', ['auth']);
 $router->get('/songs', 'SongController', 'index', ['auth']);
 $router->get('/songs/upload', 'SongController', 'uploadForm', ['auth', 'requireAdmin']);
 $router->post('/songs/upload', 'SongController', 'upload', ['auth', 'requireAdmin']);
+
+$router->get('/albums', 'AlbumController', 'index', ['auth']);
 
 $router->get('/playlists', 'PlaylistController', 'index', ['auth']);
 $router->post('/playlists/create', 'PlaylistController', 'create', ['auth']);
@@ -89,6 +108,13 @@ $router->get('/admin/users', 'AdminController', 'users', ['auth', 'requireAdmin'
 $router->post('/admin/users/toggle-role', 'AdminController', 'toggleRole', ['auth', 'requireAdmin']);
 $router->post('/admin/users/delete', 'AdminController', 'deleteUser', ['auth', 'requireAdmin']);
 $router->post('/admin/users/ban', 'AdminController', 'toggleBan', ['auth', 'requireAdmin']);
+
+$router->get('/admin/albums', 'AdminController', 'albums', ['auth', 'requireAdmin']);
+$router->get('/admin/albums/create', 'AdminController', 'createAlbumForm', ['auth', 'requireAdmin']);
+$router->post('/admin/albums/create', 'AdminController', 'createAlbum', ['auth', 'requireAdmin']);
+$router->get('/admin/albums/edit', 'AdminController', 'editAlbumForm', ['auth', 'requireAdmin']);
+$router->post('/admin/albums/edit', 'AdminController', 'editAlbum', ['auth', 'requireAdmin']);
+$router->post('/admin/albums/delete', 'AdminController', 'deleteAlbum', ['auth', 'requireAdmin']);
 
 $uri = $_GET['url'] ?? '/';
 $router->dispatch($uri, $_SERVER['REQUEST_METHOD']);

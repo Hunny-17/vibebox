@@ -33,6 +33,16 @@
                            value="<?= htmlspecialchars($song['genre'] ?? '') ?>"
                            placeholder="e.g. Pop, Rock, Jazz">
 
+                    <label for="album_id" class="form-label mt-3">Album</label>
+                    <select id="album_id" name="album_id" class="form-select">
+                        <option value="">— No album —</option>
+                        <?php foreach ($albums as $album): ?>
+                            <option value="<?= (int) $album['id'] ?>" <?= ($song['album_id'] ?? '') == $album['id'] ? 'selected' : '' ?>>
+                                <?= htmlspecialchars($album['title']) ?> — <?= htmlspecialchars($album['artist']) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+
                     <div class="d-flex gap-2 mt-4">
                         <button type="submit" class="btn btn-primary">Save</button>
                         <a href="<?= BASE_URL ?>/admin/songs" class="btn btn-secondary" style="background:#2d1f4e;border-color:#2d1f4e;color:#e2e8f0">Cancel</a>

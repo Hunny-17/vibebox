@@ -23,6 +23,14 @@
                     <label for="artist" class="form-label mt-3">Artist</label>
                     <input type="text" id="artist" name="artist" class="form-control" required>
 
+                    <label for="album_id" class="form-label mt-3">Album (optional)</label>
+                    <select id="album_id" name="album_id" class="form-select">
+                        <option value="">— No album —</option>
+                        <?php foreach ($albums as $album): ?>
+                            <option value="<?= (int) $album['id'] ?>"><?= htmlspecialchars($album['title']) ?> — <?= htmlspecialchars($album['artist']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+
                     <label for="song_file" class="form-label mt-3">Audio File (MP3 / WAV)</label>
                     <input type="file" id="song_file" name="song_file" class="form-control" accept="audio/mpeg,audio/wav,.mp3,.wav" required>
 

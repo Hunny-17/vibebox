@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/../../core/Controller.php';
 require_once __DIR__ . '/../models/Song.php';
+require_once __DIR__ . '/../models/Album.php';
 
 class SongController extends Controller
 {
@@ -60,9 +61,12 @@ class SongController extends Controller
             $this->redirect('/songs');
         }
 
+        $albumModel = new Album($this->db);
+
         $this->view('songs/upload', [
-            'title' => 'Upload Song',
-            'error' => $_SESSION['flash_error'] ?? null,
+            'title'  => 'Upload Song',
+            'error'  => $_SESSION['flash_error'] ?? null,
+            'albums' => $albumModel->findAll(),
         ]);
         unset($_SESSION['flash_error']);
     }
@@ -132,6 +136,7 @@ class SongController extends Controller
                 'title'       => $title,
                 'artist'      => $artist,
                 'file_path'   => $filename,
+                'album_id'    => $_POST['album_id'] ?? '',
             ]);
         } catch (PDOException $e) {
             ErrorHandler::log('SONG', 'Create failed after upload: ' . $e->getMessage());

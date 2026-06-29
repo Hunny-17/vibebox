@@ -6,6 +6,7 @@
             <a href="<?= BASE_URL ?>/songs/upload" class="sidebar-upload-btn">+ Upload Song</a>
         <?php endif; ?>
         <a href="<?= BASE_URL ?>/songs" class="sidebar-link">Songs</a>
+        <a href="<?= BASE_URL ?>/albums" class="sidebar-link">Albums</a>
         <a href="<?= BASE_URL ?>/favorites" class="sidebar-link">♡ Favorites</a>
         <a href="<?= BASE_URL ?>/playlists" class="sidebar-link">Playlists</a>
         <a href="<?= BASE_URL ?>/history" class="sidebar-link">History</a>

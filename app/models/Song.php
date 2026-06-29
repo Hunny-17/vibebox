@@ -30,9 +30,10 @@ class Song extends Model
 
     public function findAllSorted(string $sort, int $limit, int $offset): array
     {
-        $sql = 'SELECT s.*, u.username AS uploader
+        $sql = 'SELECT s.*, u.username AS uploader, a.title AS album_name
                 FROM songs s
                 LEFT JOIN users u ON s.uploaded_by = u.id
+                LEFT JOIN albums a ON s.album_id = a.id
                 ORDER BY ' . $this->orderClause($sort) . '
                 LIMIT :limit OFFSET :offset';
         $stmt = $this->db->prepare($sql);
@@ -66,9 +67,10 @@ class Song extends Model
 
     public function search(string $keyword, string $sort = 'newest'): array
     {
-        $sql = 'SELECT s.*, u.username AS uploader
+        $sql = 'SELECT s.*, u.username AS uploader, a.title AS album_name
                 FROM songs s
                 LEFT JOIN users u ON s.uploaded_by = u.id
+                LEFT JOIN albums a ON s.album_id = a.id
                 WHERE s.title LIKE :keyword1 OR s.artist LIKE :keyword2
                 ORDER BY ' . $this->orderClause($sort);
         $stmt = $this->db->prepare($sql);
@@ -82,9 +84,10 @@ class Song extends Model
 
     public function findByMood(string $mood, string $sort = 'newest'): array
     {
-        $sql = 'SELECT s.*, u.username AS uploader
+        $sql = 'SELECT s.*, u.username AS uploader, a.title AS album_name
                 FROM songs s
                 LEFT JOIN users u ON s.uploaded_by = u.id
+                LEFT JOIN albums a ON s.album_id = a.id
                 WHERE s.mood = :mood
                 ORDER BY ' . $this->orderClause($sort);
         $stmt = $this->db->prepare($sql);
@@ -116,8 +119,8 @@ class Song extends Model
     public function create(array $data): int
     {
         $stmt = $this->db->prepare(
-            'INSERT INTO songs (uploaded_by, title, artist, file_path, mood, genre, created_at)
-             VALUES (:uploaded_by, :title, :artist, :file_path, :mood, :genre, NOW())'
+            'INSERT INTO songs (uploaded_by, title, artist, file_path, mood, genre, album_id, created_at)
+             VALUES (:uploaded_by, :title, :artist, :file_path, :mood, :genre, :album_id, NOW())'
         );
 
         $stmt->execute([
@@ -126,7 +129,8 @@ class Song extends Model
             'artist'      => $data['artist'],
             'file_path'   => $data['file_path'],
             'mood'        => $data['mood'] ?? null,
-            'genre'       => $data['genre'] ?? null,    
+            'genre'       => $data['genre'] ?? null,
+            'album_id'    => !empty($data['album_id']) ? (int) $data['album_id'] : null,
         ]);
 
         return (int) $this->db->lastInsertId();
@@ -135,12 +139,13 @@ class Song extends Model
     public function update(int $id, array $data): bool
     {
         $stmt = $this->db->prepare(
-            'UPDATE songs SET title = :title, artist = :artist, mood = :mood, genre = :genre WHERE id = :id'
+            'UPDATE songs SET title = :title, artist = :artist, mood = :mood, genre = :genre, album_id = :album_id WHERE id = :id'
         );
         $stmt->bindValue('title', $data['title'], PDO::PARAM_STR);
         $stmt->bindValue('artist', $data['artist'], PDO::PARAM_STR);
         $stmt->bindValue('mood', $data['mood'] ?? null, PDO::PARAM_STR);
         $stmt->bindValue('genre', $data['genre'] ?? null, PDO::PARAM_STR);
+        $stmt->bindValue('album_id', !empty($data['album_id']) ? (int) $data['album_id'] : null, PDO::PARAM_INT);
         $stmt->bindValue('id', $id, PDO::PARAM_INT);
         return $stmt->execute();
     }
