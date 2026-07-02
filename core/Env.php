@@ -31,6 +31,6 @@ class Env
 
     public static function get(string $key, mixed $default = null): mixed
     {
-        return $_ENV[$key] ?? getenv($key) ?: $default;
+        return $_ENV[$key] ?? getenv($key) ?? $default;
     }
 }

@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS users (
     is_banned TINYINT(1) NOT NULL DEFAULT 0,
     remember_token VARCHAR(128) DEFAULT NULL,
     session_version INT NOT NULL DEFAULT 1,
+    email_verified TINYINT(1) NOT NULL DEFAULT 0,
+    verification_token VARCHAR(128) DEFAULT NULL,
     created_at DATETIME NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -25,6 +27,8 @@ CREATE TABLE IF NOT EXISTS songs (
     mood VARCHAR(50) DEFAULT NULL,
     genre VARCHAR(50) DEFAULT NULL,
     album_id INT DEFAULT NULL,
+    cover_path VARCHAR(255) DEFAULT NULL,
+    duration INT NOT NULL DEFAULT 0,
     play_count INT NOT NULL DEFAULT 0,
     FOREIGN KEY (album_id) REFERENCES albums(id) ON DELETE SET NULL,
     created_at DATETIME NOT NULL,
@@ -53,6 +57,7 @@ CREATE TABLE IF NOT EXISTS playlist_songs (
     playlist_id INT NOT NULL,
     song_id INT NOT NULL,
     added_at DATETIME NOT NULL,
+    sort_order INT NOT NULL DEFAULT 0,
     FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON DELETE CASCADE,
     FOREIGN KEY (song_id) REFERENCES songs(id) ON DELETE CASCADE,
     UNIQUE KEY unique_playlist_song (playlist_id, song_id)

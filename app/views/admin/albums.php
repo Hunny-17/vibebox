@@ -1,12 +1,12 @@
 <?php require __DIR__ . '/../partials/head.php'; ?>
 <body>
 <div class="app-layout">
-    <?php require __DIR__ . '/../partials/admin_sidebar.php'; ?>
+    <?php $adminActive = 'albums'; require __DIR__ . '/../partials/admin_sidebar.php'; ?>
     <main class="main-content">
         <div id="toast-container">
-            <?php if (!empty($flash)): ?>
-                <div class="toast-msg toast-success"><?= htmlspecialchars($flash) ?></div>
-            <?php endif; ?>
+            <?php foreach ($flashMessages as $msg): ?>
+                <div class="toast-msg toast-<?= $msg['type'] ?>"><?= htmlspecialchars($msg['message']) ?></div>
+            <?php endforeach; ?>
         </div>
         <div class="d-flex justify-content-between align-items-center mb-4">
             <h1>Manage Albums</h1>
@@ -16,10 +16,22 @@
         <?php if (empty($albums)): ?>
             <div class="alert alert-danger">No albums found.</div>
         <?php else: ?>
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span style="font-size:0.875rem;color:var(--text-muted)"><?= count($albums) ?> album(s)</span>
+                <div>
+                    <button id="select-all-btn" class="btn btn-outline-primary btn-sm">Select All</button>
+                    <button id="batch-delete-btn" class="btn btn-danger btn-sm" disabled onclick="batchDelete()">Delete Selected</button>
+                </div>
+            </div>
+            <form id="batch-delete-form" method="POST" action="<?= BASE_URL ?>/admin/albums/batch-delete">
+                <input type="hidden" name="_token" value="<?= $_csrf_token ?>">
+                <input type="hidden" name="ids" id="batch-ids" value="">
+            </form>
             <div class="table-responsive">
                 <table class="table table-dark table-hover align-middle mb-0">
                     <thead>
                         <tr>
+                            <th><input type="checkbox" id="check-all"></th>
                             <th>ID</th>
                             <th>Cover</th>
                             <th>Title</th>
@@ -40,6 +52,7 @@
                                 : 'background:hsl(' . $hue . ',60%,40%)';
                         ?>
                             <tr>
+                                <td><input type="checkbox" class="album-check" value="<?= (int) $album['id'] ?>"></td>
                                 <td><?= (int) $album['id'] ?></td>
                                 <td><span class="admin-song-art" style="<?= $coverStyle ?>"><?= empty($album['cover_path']) ? htmlspecialchars($initials) : '' ?></span></td>
                                 <td><?= htmlspecialchars($album['title']) ?></td>
@@ -63,6 +76,42 @@
                     </tbody>
                 </table>
             </div>
+            <script>
+            (function() {
+                var checkAll = document.getElementById('check-all');
+                var checks = document.querySelectorAll('.album-check');
+                var selectAllBtn = document.getElementById('select-all-btn');
+                var deleteBtn = document.getElementById('batch-delete-btn');
+
+                if (checkAll) {
+                    checkAll.addEventListener('change', function() {
+                        checks.forEach(function(c) { c.checked = checkAll.checked; });
+                        updateDeleteBtn();
+                    });
+                }
+                checks.forEach(function(c) { c.addEventListener('change', updateDeleteBtn); });
+                if (selectAllBtn) {
+                    selectAllBtn.addEventListener('click', function() {
+                        var allChecked = Array.from(checks).every(function(c) { return c.checked; });
+                        checks.forEach(function(c) { c.checked = !allChecked; });
+                        if (checkAll) checkAll.checked = !allChecked;
+                        updateDeleteBtn();
+                    });
+                }
+                function updateDeleteBtn() {
+                    var checked = Array.from(checks).filter(function(c) { return c.checked; });
+                    deleteBtn.disabled = checked.length === 0;
+                    deleteBtn.textContent = checked.length > 0 ? 'Delete (' + checked.length + ')' : 'Delete Selected';
+                }
+                window.batchDelete = function() {
+                    var checked = Array.from(checks).filter(function(c) { return c.checked; });
+                    if (checked.length === 0) return;
+                    if (!confirm('Delete ' + checked.length + ' album(s)?')) return;
+                    document.getElementById('batch-ids').value = checked.map(function(c) { return c.value; }).join(',');
+                    document.getElementById('batch-delete-form').submit();
+                };
+            })();
+            </script>
         <?php endif; ?>
     </main>
 </div>

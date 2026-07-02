@@ -12,6 +12,7 @@ class Song extends Model
             'artist_asc'  => 's.artist ASC',
             'newest'      => 's.created_at DESC',
             'most_played' => 's.play_count DESC',
+            'duration_asc' => 's.duration ASC',
             default       => 's.created_at DESC',
         };
     }
@@ -116,11 +117,23 @@ class Song extends Model
         return $song ?: null;
     }
 
+    public function findByTitleArtist(string $title, string $artist): ?array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT * FROM songs WHERE title = :title AND artist = :artist LIMIT 1'
+        );
+        $stmt->execute(['title' => $title, 'artist' => $artist]);
+
+        $song = $stmt->fetch();
+
+        return $song ?: null;
+    }
+
     public function create(array $data): int
     {
         $stmt = $this->db->prepare(
-            'INSERT INTO songs (uploaded_by, title, artist, file_path, mood, genre, album_id, created_at)
-             VALUES (:uploaded_by, :title, :artist, :file_path, :mood, :genre, :album_id, NOW())'
+            'INSERT INTO songs (uploaded_by, title, artist, file_path, mood, genre, album_id, cover_path, duration, lyrics, created_at)
+             VALUES (:uploaded_by, :title, :artist, :file_path, :mood, :genre, :album_id, :cover_path, :duration, :lyrics, NOW())'
         );
 
         $stmt->execute([
@@ -131,6 +144,9 @@ class Song extends Model
             'mood'        => $data['mood'] ?? null,
             'genre'       => $data['genre'] ?? null,
             'album_id'    => !empty($data['album_id']) ? (int) $data['album_id'] : null,
+            'cover_path'  => $data['cover_path'] ?? null,
+            'duration'   => (int) ($data['duration'] ?? 0),
+            'lyrics'     => $data['lyrics'] ?? null,
         ]);
 
         return (int) $this->db->lastInsertId();
@@ -139,13 +155,15 @@ class Song extends Model
     public function update(int $id, array $data): bool
     {
         $stmt = $this->db->prepare(
-            'UPDATE songs SET title = :title, artist = :artist, mood = :mood, genre = :genre, album_id = :album_id WHERE id = :id'
+            'UPDATE songs SET title = :title, artist = :artist, mood = :mood, genre = :genre, album_id = :album_id, cover_path = :cover_path, lyrics = :lyrics WHERE id = :id'
         );
         $stmt->bindValue('title', $data['title'], PDO::PARAM_STR);
         $stmt->bindValue('artist', $data['artist'], PDO::PARAM_STR);
         $stmt->bindValue('mood', $data['mood'] ?? null, PDO::PARAM_STR);
         $stmt->bindValue('genre', $data['genre'] ?? null, PDO::PARAM_STR);
         $stmt->bindValue('album_id', !empty($data['album_id']) ? (int) $data['album_id'] : null, PDO::PARAM_INT);
+        $stmt->bindValue('cover_path', $data['cover_path'] ?? null, PDO::PARAM_STR);
+        $stmt->bindValue('lyrics', $data['lyrics'] ?? null, PDO::PARAM_STR);
         $stmt->bindValue('id', $id, PDO::PARAM_INT);
         return $stmt->execute();
     }

@@ -2,7 +2,9 @@
 
 require_once __DIR__ . '/../../core/Controller.php';
 require_once __DIR__ . '/../../core/RateLimiter.php';
+require_once __DIR__ . '/../../core/Mailer.php';
 require_once __DIR__ . '/../../core/Middleware.php';
+require_once __DIR__ . '/../../core/Validator.php';
 require_once __DIR__ . '/../models/User.php';
 
 class AuthController extends Controller
@@ -11,9 +13,7 @@ class AuthController extends Controller
     {
         $this->view('auth/login', [
             'title' => 'Login',
-            'error' => $_SESSION['flash_error'] ?? null,
         ]);
-        unset($_SESSION['flash_error']);
     }
 
     public function login(): void
@@ -25,20 +25,31 @@ class AuthController extends Controller
         $remember = !empty($_POST['remember']);
 
         if ($email === '' || $password === '') {
-            $_SESSION['flash_error'] = 'Email and password are required.';
+            Flash::error('Email and password are required.');
             $this->redirect('/login');
+        }
+
+        $err = Validator::email($email);
+        if ($err !== null) {
+            $this->fail($err);
         }
 
         $userModel = new User($this->db);
         $user      = $userModel->findByEmail($email);
 
         if (!$user || !password_verify($password, $user['password'])) {
-            $_SESSION['flash_error'] = 'Invalid email or password.';
+            Flash::error('Invalid email or password.');
+            $this->redirect('/login');
+        }
+
+        if (empty($user['email_verified'])) {
+            Flash::error('Please verify your email before logging in.');
+            $_SESSION['unverified_email'] = $email;
             $this->redirect('/login');
         }
 
         if (!empty($user['is_banned'])) {
-            $_SESSION['flash_error'] = 'Your account has been suspended.';
+            Flash::error('Your account has been suspended.');
             $this->redirect('/login');
         }
 
@@ -57,9 +68,7 @@ class AuthController extends Controller
     {
         $this->view('auth/register', [
             'title' => 'Register',
-            'error' => $_SESSION['flash_error'] ?? null,
         ]);
-        unset($_SESSION['flash_error']);
     }
 
     public function register(): void
@@ -72,48 +81,120 @@ class AuthController extends Controller
         $confirm  = $_POST['password_confirm'] ?? '';
 
         if ($username === '' || $email === '' || $password === '') {
-            $_SESSION['flash_error'] = 'All fields are required.';
+            Flash::error('All fields are required.');
             $this->redirect('/register');
         }
+
+        $err = Validator::username($username);
+        if ($err !== null) { $this->fail($err); }
+
+        $err = Validator::email($email);
+        if ($err !== null) { $this->fail($err); }
 
         if ($password !== $confirm) {
-            $_SESSION['flash_error'] = 'Passwords do not match.';
+            Flash::error('Passwords do not match.');
             $this->redirect('/register');
         }
 
-        if (strlen($password) < 6) {
-            $_SESSION['flash_error'] = 'Password must be at least 6 characters.';
-            $this->redirect('/register');
-        }
+        $err = Validator::password($password);
+        if ($err !== null) { $this->fail($err); }
 
         $userModel = new User($this->db);
 
         if ($userModel->findByEmail($email)) {
-            $_SESSION['flash_error'] = 'Email is already registered.';
+            Flash::error('Email is already registered.');
             $this->redirect('/register');
         }
 
         if ($userModel->findByUsername($username)) {
-            $_SESSION['flash_error'] = 'Username is already taken.';
+            Flash::error('Username is already taken.');
             $this->redirect('/register');
         }
+
+        $token = bin2hex(random_bytes(32));
 
         try {
             $userModel->create([
-                'username' => $username,
-                'email'    => $email,
-                'password' => password_hash($password, PASSWORD_DEFAULT),
-                'role'     => 'user',
+                'username'           => $username,
+                'email'              => $email,
+                'password'           => password_hash($password, PASSWORD_DEFAULT),
+                'role'               => 'user',
+                'email_verified'     => 0,
+                'verification_token' => $token,
             ]);
+
+            $sent = Mailer::sendVerificationEmail($email, $token);
+
+            if (!$sent) {
+                ErrorHandler::log('AUTH', 'Failed to send verification email to ' . $email);
+            }
         } catch (PDOException $e) {
             ErrorHandler::log('AUTH', 'Register failed: ' . $e->getMessage());
-            $_SESSION['flash_error'] = 'Registration failed. Please try again.';
+            Flash::error('Registration failed. Please try again.');
             $this->redirect('/register');
         }
 
-        session_regenerate_id(true);
-        $_SESSION['flash_error'] = null;
-        $_SESSION['flash_success'] = 'Registration successful. Please login.';
+        Flash::success('Registration successful! Please check your email to verify your account.');
+        $this->redirect('/login');
+    }
+
+    public function verify(): void
+    {
+        $token = trim($_GET['token'] ?? '');
+
+        if ($token === '') {
+            Flash::error('Invalid verification link.');
+            $this->redirect('/login');
+        }
+
+        $userModel = new User($this->db);
+        $user = $userModel->findByVerificationToken($token);
+
+        if (!$user) {
+            Flash::error('Invalid or expired verification link.');
+            $this->redirect('/login');
+        }
+
+        if ((int) $user['email_verified'] === 1) {
+            Flash::success('Email already verified. You can login.');
+            $this->redirect('/login');
+        }
+
+        $userModel->verifyEmail($user['id']);
+        Flash::success('Email verified successfully! You can now login.');
+        $this->redirect('/login');
+    }
+
+    public function resendVerification(): void
+    {
+        $this->validateCsrf();
+        RateLimiter::check('resend_verification', 2, 300) || $this->fail('Too many requests. Please try again later.');
+
+        $email = trim($_POST['email'] ?? '');
+
+        if ($email === '') {
+            Flash::error('Email is required.');
+            $this->redirect('/login');
+        }
+
+        $userModel = new User($this->db);
+        $user = $userModel->findByEmail($email);
+
+        if (!$user) {
+            Flash::success('If the email exists, a verification link has been sent.');
+            $this->redirect('/login');
+        }
+
+        if ((int) $user['email_verified'] === 1) {
+            Flash::success('Email is already verified. You can login.');
+            $this->redirect('/login');
+        }
+
+        $token = bin2hex(random_bytes(32));
+        $userModel->setVerificationToken((int) $user['id'], $token);
+        Mailer::sendVerificationEmail($email, $token);
+
+        Flash::success('A new verification link has been sent to your email.');
         $this->redirect('/login');
     }
 

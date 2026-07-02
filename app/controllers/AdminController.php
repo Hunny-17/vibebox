@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../../core/Controller.php';
+require_once __DIR__ . '/../../core/Validator.php';
 require_once __DIR__ . '/../models/Song.php';
 require_once __DIR__ . '/../models/Album.php';
 require_once __DIR__ . '/../models/User.php';
@@ -13,6 +14,8 @@ class AdminController extends Controller
         $totalSongs     = (int) $this->db->query('SELECT COUNT(*) FROM songs')->fetchColumn();
         $totalPlaylists = (int) $this->db->query('SELECT COUNT(*) FROM playlists')->fetchColumn();
         $totalListens   = (int) $this->db->query('SELECT COUNT(*) FROM listen_history')->fetchColumn();
+        $totalAlbums    = (int) $this->db->query('SELECT COUNT(*) FROM albums')->fetchColumn();
+        $maintenance    = file_exists(__DIR__ . '/../../storage/.maintenance');
 
         $mostPlayed = $this->db->query(
             'SELECT title, artist, play_count FROM songs ORDER BY play_count DESC LIMIT 1'
@@ -38,43 +41,64 @@ class AdminController extends Controller
              ORDER BY s.created_at DESC LIMIT 5'
         )->fetchAll();
 
-        $flash = '';
-        if (!empty($_SESSION['flash_success'])) {
-            $flash = $_SESSION['flash_success'];
-            unset($_SESSION['flash_success']);
-        }
+        $weeklyTop = $this->db->query(
+            'SELECT s.id, s.title, s.artist, s.play_count, COUNT(lh.id) AS weekly_listens
+             FROM songs s
+             LEFT JOIN listen_history lh ON s.id = lh.song_id AND lh.listened_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)
+             GROUP BY s.id ORDER BY weekly_listens DESC LIMIT 5'
+        )->fetchAll();
+
+        $recentPlayedSystem = $this->db->query(
+            'SELECT s.title, s.artist, u.username, lh.listened_at
+             FROM listen_history lh
+             JOIN songs s ON lh.song_id = s.id
+             JOIN users u ON lh.user_id = u.id
+             ORDER BY lh.listened_at DESC LIMIT 10'
+        )->fetchAll();
+
+        $monthlyRegistrations = $this->db->query(
+            'SELECT DATE_FORMAT(created_at, \'%Y-%m\') AS month, COUNT(*) AS count
+             FROM users GROUP BY month ORDER BY month DESC LIMIT 6'
+        )->fetchAll();
 
         $this->view('admin/dashboard', [
-            'title'          => 'Admin Dashboard',
-            'totalUsers'     => $totalUsers,
-            'totalSongs'     => $totalSongs,
-            'totalPlaylists' => $totalPlaylists,
-            'totalListens'   => $totalListens,
-            'mostPlayed'     => $mostPlayed,
-            'topUsers'       => $topUsers,
-            'mostPlayedSongs' => $mostPlayedSongs,
-            'recentUsers'    => $recentUsers,
-            'recentSongs'    => $recentSongs,
-            'username'       => $_SESSION['username'] ?? '',
-            'flash'          => $flash,
+            'title'                => 'Admin Dashboard',
+            'totalUsers'           => $totalUsers,
+            'totalSongs'           => $totalSongs,
+            'totalPlaylists'       => $totalPlaylists,
+            'totalListens'         => $totalListens,
+            'totalAlbums'          => $totalAlbums,
+            'maintenance'          => $maintenance,
+            'mostPlayed'           => $mostPlayed,
+            'topUsers'             => $topUsers,
+            'mostPlayedSongs'      => $mostPlayedSongs,
+            'recentUsers'          => $recentUsers,
+            'recentSongs'          => $recentSongs,
+            'weeklyTop'            => $weeklyTop,
+            'recentPlayedSystem'   => $recentPlayedSystem,
+            'monthlyRegistrations' => $monthlyRegistrations,
+            'username'             => $_SESSION['username'] ?? '',
         ]);
     }
 
     public function songs(): void
     {
         $songModel = new Song($this->db);
+        $albumModel = new Album($this->db);
 
-        $flash = '';
-        if (!empty($_SESSION['flash_success'])) {
-            $flash = $_SESSION['flash_success'];
-            unset($_SESSION['flash_success']);
-        }
+        $limit = 20;
+        $page = max(1, (int)($_GET['page'] ?? 1));
+        $offset = ($page - 1) * $limit;
+        $total = $songModel->countAll();
+        $totalPages = (int) ceil($total / $limit);
 
         $this->view('admin/songs', [
-            'title'    => 'Manage Songs',
-            'songs'    => $songModel->findAll(),
-            'username' => $_SESSION['username'] ?? '',
-            'flash'    => $flash,
+            'title'      => 'Manage Songs',
+            'songs'      => $songModel->findAllPaginated($limit, $offset),
+            'albums'     => $albumModel->findAll(),
+            'username'   => $_SESSION['username'] ?? '',
+            'page'       => $page,
+            'totalPages' => $totalPages,
         ]);
     }
 
@@ -85,10 +109,91 @@ class AdminController extends Controller
 
         if ($songId > 0) {
             $songModel = new Song($this->db);
-            $songModel->deleteById($songId);
-            $_SESSION['flash_success'] = 'Song deleted successfully.';
+            $song = $songModel->findById($songId);
+            if ($song) {
+                $filePath = UPLOAD_PATH . $song['file_path'];
+                $coverPath = !empty($song['cover_path']) ? __DIR__ . '/../../public/uploads/covers/' . $song['cover_path'] : null;
+                if (file_exists($filePath)) @unlink($filePath);
+                if ($coverPath && file_exists($coverPath)) @unlink($coverPath);
+                $songModel->deleteById($songId);
+            }
+            Flash::success('Song deleted successfully.');
         }
 
+        $this->redirect('/admin/songs');
+    }
+
+    public function batchDeleteSongs(): void
+    {
+        $this->validateCsrf();
+        $ids = $_POST['ids'] ?? '';
+
+        $songModel = new Song($this->db);
+        $idArr = array_filter(array_map('intval', explode(',', $ids)));
+
+        if (empty($idArr)) {
+            Flash::error('No songs selected.');
+            $this->redirect('/admin/songs');
+        }
+
+        $deleted = 0;
+        foreach ($idArr as $id) {
+            $song = $songModel->findById($id);
+            if ($song) {
+                $filePath = UPLOAD_PATH . $song['file_path'];
+                $coverPath = !empty($song['cover_path']) ? __DIR__ . '/../../public/uploads/covers/' . $song['cover_path'] : null;
+                if (file_exists($filePath)) @unlink($filePath);
+                if ($coverPath && file_exists($coverPath)) @unlink($coverPath);
+                $songModel->deleteById($id);
+                $deleted++;
+            }
+        }
+
+        Flash::success("$deleted song(s) deleted successfully.");
+        $this->redirect('/admin/songs');
+    }
+
+    public function batchEditSongs(): void
+    {
+        $this->validateCsrf();
+        $ids   = $_POST['ids'] ?? '';
+        $mood  = trim($_POST['mood'] ?? '');
+        $genre = trim($_POST['genre'] ?? '');
+        $albumId = $_POST['album_id'] ?? '';
+
+        $idArr = array_filter(array_map('intval', explode(',', $ids)));
+        if (empty($idArr)) {
+            Flash::error('No songs selected.');
+            $this->redirect('/admin/songs');
+        }
+
+        $placeholders = implode(',', array_fill(0, count($idArr), '?'));
+
+        $sets = [];
+        $params = [];
+        if ($mood !== '') {
+            $sets[] = 'mood = ?';
+            $params[] = $mood;
+        }
+        if ($genre !== '') {
+            $sets[] = 'genre = ?';
+            $params[] = $genre;
+        }
+        if ($albumId !== '') {
+            $sets[] = 'album_id = ?';
+            $params[] = (int) $albumId;
+        }
+
+        if (empty($sets)) {
+            Flash::error('No fields to update.');
+            $this->redirect('/admin/songs');
+        }
+
+        $sql = 'UPDATE songs SET ' . implode(', ', $sets) . ' WHERE id IN (' . $placeholders . ')';
+        $params = array_merge($params, $idArr);
+        $this->db->prepare($sql)->execute($params);
+
+        Flash::success(count($idArr) . ' song(s) updated.');
         $this->redirect('/admin/songs');
     }
 
@@ -99,7 +204,7 @@ class AdminController extends Controller
         $song = $songModel->findById($songId);
 
         if (!$song) {
-            $_SESSION['flash_success'] = 'Song not found.';
+            Flash::success('Song not found.');
             $this->redirect('/admin/songs');
             return;
         }
@@ -118,15 +223,38 @@ class AdminController extends Controller
     {
         $this->validateCsrf();
         $songId = (int) ($_POST['id'] ?? 0);
+        $title  = trim($_POST['title'] ?? '');
+        $artist = trim($_POST['artist'] ?? '');
+
+        if ($songId <= 0 || $title === '' || $artist === '') {
+            $this->fail('Song ID, title, and artist are required.');
+        }
+
         $songModel = new Song($this->db);
+        $song = $songModel->findById($songId);
+
+        $coverPath = $song['cover_path'] ?? null;
+        $cover = $_FILES['cover'] ?? null;
+        if ($cover && $cover['error'] === UPLOAD_ERR_OK) {
+            $uploaded = $this->handleCoverUpload($cover);
+            if ($uploaded !== false) {
+                $coverPath = $uploaded;
+                if ($song['cover_path']) {
+                    @unlink(__DIR__ . '/../../public/uploads/covers/' . $song['cover_path']);
+                }
+            }
+        }
+
         $songModel->update($songId, [
-            'title'    => $_POST['title'] ?? '',
-            'artist'   => $_POST['artist'] ?? '',
-            'mood'     => $_POST['mood'] ?? '',
-            'genre'    => $_POST['genre'] ?? '',
-            'album_id' => $_POST['album_id'] ?? '',
+            'title'      => $title,
+            'artist'     => $artist,
+            'mood'       => trim($_POST['mood'] ?? ''),
+            'genre'      => trim($_POST['genre'] ?? ''),
+            'album_id'   => $_POST['album_id'] ?? '',
+            'cover_path' => $coverPath,
+            'lyrics'     => $_POST['lyrics'] ?? '',
         ]);
-        $_SESSION['flash_success'] = 'Song updated successfully.';
+        Flash::success('Song updated successfully.');
         $this->redirect('/admin/songs');
     }
 
@@ -152,18 +280,11 @@ class AdminController extends Controller
         }
         $users = $stmt->fetchAll();
 
-        $flash = '';
-        if (!empty($_SESSION['flash_success'])) {
-            $flash = $_SESSION['flash_success'];
-            unset($_SESSION['flash_success']);
-        }
-
         $this->view('admin/users', [
             'title'    => 'Manage Users',
             'users'    => $users,
             'keyword'  => $keyword,
             'username' => $_SESSION['username'] ?? '',
-            'flash'    => $flash,
         ]);
     }
 
@@ -176,7 +297,7 @@ class AdminController extends Controller
         if ($userId > 0 && $userId !== $currentUserId) {
             $userModel = new User($this->db);
             $userModel->toggleRole($userId);
-            $_SESSION['flash_success'] = 'Role updated successfully.';
+            Flash::success('Role updated successfully.');
         }
 
         $this->redirect('/admin/users');
@@ -199,7 +320,7 @@ class AdminController extends Controller
             }
             $this->db->prepare('DELETE FROM playlists WHERE user_id = :uid')->execute(['uid' => $userId]);
             $userModel->deleteById($userId);
-            $_SESSION['flash_success'] = 'User deleted successfully.';
+            Flash::success('User deleted successfully.');
         }
 
         $this->redirect('/admin/users');
@@ -216,30 +337,129 @@ class AdminController extends Controller
             $user = $userModel->findById($userId);
             if ($user) {
                 $userModel->setBanned($userId, empty($user['is_banned']));
-                $_SESSION['flash_success'] = empty($user['is_banned'])
+                Flash::success(empty($user['is_banned'])
                     ? 'User suspended.'
-                    : 'User unsuspended.';
+                    : 'User unsuspended.');
             }
         }
 
         $this->redirect('/admin/users');
     }
 
+    public function editUserForm(): void
+    {
+        $userId = (int) ($_GET['id'] ?? 0);
+        if ($userId <= 0) { $this->redirect('/admin/users'); }
+
+        $userModel = new User($this->db);
+        $user = $userModel->findById($userId);
+        if (!$user) {
+            Flash::error('User not found.');
+            $this->redirect('/admin/users');
+        }
+
+        $this->view('admin/edit_user', [
+            'title'    => 'Edit User',
+            'user'     => $user,
+            'username' => $_SESSION['username'] ?? '',
+        ]);
+    }
+
+    public function editUser(): void
+    {
+        $this->validateCsrf();
+        $userId  = (int) ($_POST['id'] ?? 0);
+        $email   = trim($_POST['email'] ?? '');
+        $newPass = $_POST['password'] ?? '';
+
+        if ($userId <= 0) { $this->redirect('/admin/users'); }
+
+        $userModel = new User($this->db);
+        $user = $userModel->findById($userId);
+        if (!$user) {
+            Flash::error('User not found.');
+            $this->redirect('/admin/users');
+        }
+
+        if ($email !== '' && $email !== $user['email']) {
+            $err = Validator::email($email);
+            if ($err !== null) { $this->fail($err); }
+            $stmt = $this->db->prepare('SELECT id FROM users WHERE email = :email AND id != :id');
+            $stmt->execute(['email' => $email, 'id' => $userId]);
+            if ($stmt->fetch()) {
+                Flash::error('Email already in use.');
+                $this->redirect('/admin/users/edit?id=' . $userId);
+            }
+            $this->db->prepare('UPDATE users SET email = :email WHERE id = :id')
+                     ->execute(['email' => $email, 'id' => $userId]);
+        }
+
+        if ($newPass !== '') {
+            $err = Validator::password($newPass);
+            if ($err !== null) { $this->fail($err); }
+            $this->db->prepare('UPDATE users SET password = :pass WHERE id = :id')
+                     ->execute(['pass' => password_hash($newPass, PASSWORD_DEFAULT), 'id' => $userId]);
+            $userModel->bumpSessionVersion($userId);
+        }
+
+        Flash::success('User updated successfully.');
+        $this->redirect('/admin/users');
+    }
+
+    public function userDetail(): void
+    {
+        $userId = (int) ($_GET['id'] ?? 0);
+        if ($userId <= 0) { $this->redirect('/admin/users'); }
+
+        $userModel = new User($this->db);
+        $user = $userModel->findById($userId);
+        if (!$user) {
+            Flash::error('User not found.');
+            $this->redirect('/admin/users');
+        }
+
+        $songModel = new Song($this->db);
+        $uploadedSongs = $songModel->findByUserId($userId);
+
+        $stmt = $this->db->prepare('SELECT id, name FROM playlists WHERE user_id = :uid ORDER BY name');
+        $stmt->execute(['uid' => $userId]);
+        $playlists = $stmt->fetchAll();
+
+        $stmt = $this->db->prepare(
+            'SELECT s.id, s.title, s.artist, s.play_count, lh.listened_at
+             FROM listen_history lh JOIN songs s ON lh.song_id = s.id
+             WHERE lh.user_id = :uid ORDER BY lh.listened_at DESC LIMIT 50'
+        );
+        $stmt->execute(['uid' => $userId]);
+        $history = $stmt->fetchAll();
+
+        $stmt = $this->db->prepare(
+            'SELECT s.id, s.title, s.artist
+             FROM favorites f JOIN songs s ON f.song_id = s.id
+             WHERE f.user_id = :uid ORDER BY f.created_at DESC'
+        );
+        $stmt->execute(['uid' => $userId]);
+        $favorites = $stmt->fetchAll();
+
+        $this->view('admin/user_detail', [
+            'title'         => 'User Details',
+            'user'          => $user,
+            'uploadedSongs' => $uploadedSongs,
+            'playlists'     => $playlists,
+            'history'       => $history,
+            'favorites'     => $favorites,
+            'username'      => $_SESSION['username'] ?? '',
+        ]);
+    }
+
     public function albums(): void
     {
         $albumModel = new Album($this->db);
-
-        $flash = '';
-        if (!empty($_SESSION['flash_success'])) {
-            $flash = $_SESSION['flash_success'];
-            unset($_SESSION['flash_success']);
-        }
 
         $this->view('admin/albums', [
             'title'    => 'Manage Albums',
             'albums'   => $albumModel->findAll(),
             'username' => $_SESSION['username'] ?? '',
-            'flash'    => $flash,
         ]);
     }
 
@@ -259,7 +479,7 @@ class AdminController extends Controller
         $artist = trim($_POST['artist'] ?? '');
 
         if ($title === '' || $artist === '') {
-            $_SESSION['flash_error'] = 'Title and artist are required.';
+            Flash::error('Title and artist are required.');
             $this->redirect('/admin/albums/create');
         }
 
@@ -279,7 +499,7 @@ class AdminController extends Controller
             'genre'      => $_POST['genre'] ?? '',
         ]);
 
-        $_SESSION['flash_success'] = 'Album created successfully.';
+        Flash::success('Album created successfully.');
         $this->redirect('/admin/albums');
     }
 
@@ -290,7 +510,7 @@ class AdminController extends Controller
         $album = $albumModel->findById($albumId);
 
         if (!$album) {
-            $_SESSION['flash_success'] = 'Album not found.';
+            Flash::success('Album not found.');
             $this->redirect('/admin/albums');
             return;
         }
@@ -311,7 +531,7 @@ class AdminController extends Controller
         $album = $albumModel->findById($albumId);
 
         if (!$album) {
-            $_SESSION['flash_success'] = 'Album not found.';
+            Flash::success('Album not found.');
             $this->redirect('/admin/albums');
         }
 
@@ -334,7 +554,7 @@ class AdminController extends Controller
             'genre'      => $_POST['genre'] ?? '',
         ]);
 
-        $_SESSION['flash_success'] = 'Album updated successfully.';
+        Flash::success('Album updated successfully.');
         $this->redirect('/admin/albums');
     }
 
@@ -350,9 +570,38 @@ class AdminController extends Controller
                 @unlink(__DIR__ . '/../../public/uploads/covers/' . $album['cover_path']);
             }
             $albumModel->deleteById($albumId);
-            $_SESSION['flash_success'] = 'Album deleted successfully.';
+            Flash::success('Album deleted successfully.');
         }
 
+        $this->redirect('/admin/albums');
+    }
+
+    public function batchDeleteAlbums(): void
+    {
+        $this->validateCsrf();
+        $ids = $_POST['ids'] ?? '';
+
+        $albumModel = new Album($this->db);
+        $idArr = array_filter(array_map('intval', explode(',', $ids)));
+
+        if (empty($idArr)) {
+            Flash::error('No albums selected.');
+            $this->redirect('/admin/albums');
+        }
+
+        $deleted = 0;
+        foreach ($idArr as $id) {
+            $album = $albumModel->findById($id);
+            if ($album) {
+                if ($album['cover_path']) {
+                    @unlink(__DIR__ . '/../../public/uploads/covers/' . $album['cover_path']);
+                }
+                $albumModel->deleteById($id);
+                $deleted++;
+            }
+        }
+
+        Flash::success("$deleted album(s) deleted.");
         $this->redirect('/admin/albums');
     }
 
@@ -362,13 +611,13 @@ class AdminController extends Controller
         $mime = mime_content_type($file['tmp_name']);
 
         if (!in_array($mime, $allowed, true)) {
-            $_SESSION['flash_error'] = 'Only JPEG, PNG, WebP, and GIF images are allowed.';
+            Flash::error('Only JPEG, PNG, WebP, and GIF images are allowed.');
             $this->redirect($_SERVER['HTTP_REFERER'] ?? '/admin/albums');
             return false;
         }
 
         if ($file['size'] > 2097152) {
-            $_SESSION['flash_error'] = 'Cover image must be under 2MB.';
+            Flash::error('Cover image must be under 2MB.');
             $this->redirect($_SERVER['HTTP_REFERER'] ?? '/admin/albums');
             return false;
         }
@@ -382,11 +631,177 @@ class AdminController extends Controller
         $filename = 'cover_' . uniqid() . '.' . $ext;
 
         if (!move_uploaded_file($file['tmp_name'], $coverDir . $filename)) {
-            $_SESSION['flash_error'] = 'Failed to upload cover.';
+            Flash::error('Failed to upload cover.');
             $this->redirect($_SERVER['HTTP_REFERER'] ?? '/admin/albums');
             return false;
         }
 
         return $filename;
+    }
+
+    public function health(): void
+    {
+        $logDir = __DIR__ . '/../../storage/logs/';
+        $songDir = UPLOAD_PATH;
+        $coverDir = __DIR__ . '/../../public/uploads/covers/';
+
+        $logSize = is_dir($logDir) ? self::dirSize($logDir) : 0;
+        $songSize = is_dir($songDir) ? self::dirSize($songDir) : 0;
+        $coverSize = is_dir($coverDir) ? self::dirSize($coverDir) : 0;
+        $dbSize = 0;
+        try {
+            $stmt = $this->db->prepare("SELECT ROUND(SUM(data_length + index_length) / 1024 / 1024, 2) AS size FROM information_schema.tables WHERE table_schema = :dbname");
+            $stmt->execute(["dbname" => DB_NAME]);
+            $row = $stmt->fetch();
+            $dbSize = $row ? (float) $row['size'] : 0;
+        } catch (PDOException $e) {}
+
+        $logCount = is_dir($logDir) ? count(glob($logDir . '*.log')) : 0;
+        $logFiles = is_dir($logDir) ? array_reverse(glob($logDir . '*.log')) : [];
+        $recentLogs = [];
+        foreach (array_slice($logFiles, 0, 5) as $lf) {
+            $recentLogs[] = [
+                'name' => basename($lf),
+                'size' => filesize($lf),
+                'modified' => date('Y-m-d H:i', filemtime($lf)),
+            ];
+        }
+
+        $isIni = @ini_get('file_uploads');
+        $maintenance = file_exists(__DIR__ . '/../../storage/.maintenance');
+
+        $this->view('admin/health', [
+            'title'       => 'System Health',
+            'phpVersion'  => PHP_VERSION,
+            'server'      => $_SERVER['SERVER_SOFTWARE'] ?? 'N/A',
+            'dbSize'      => $dbSize,
+            'songSize'    => $songSize,
+            'coverSize'   => $coverSize,
+            'logSize'     => $logSize,
+            'logCount'    => $logCount,
+            'recentLogs'  => $recentLogs,
+            'uploadMax'   => ini_get('upload_max_filesize'),
+            'postMax'     => ini_get('post_max_size'),
+            'memoryLimit' => ini_get('memory_limit'),
+            'fileUploads' => $isIni,
+            'maintenance' => $maintenance,
+            'username'    => $_SESSION['username'] ?? '',
+        ]);
+    }
+
+    public function logs(): void
+    {
+        $logDir = __DIR__ . '/../../storage/logs/';
+        $date = $_GET['date'] ?? date('Y-m-d');
+        $level = $_GET['level'] ?? '';
+
+        $file = $logDir . 'error-' . $date . '.log';
+        $entries = [];
+
+        if (file_exists($file)) {
+            $lines = file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+            foreach ($lines as $line) {
+                preg_match('/^\[(.*?)\]\s+\[(.*?)\]\s+(.*)/', $line, $m);
+                $entryLevel = $m[2] ?? 'INFO';
+                if ($level !== '' && $entryLevel !== $level) continue;
+                $entries[] = [
+                    'timestamp' => $m[1] ?? '',
+                    'level'     => $entryLevel,
+                    'message'   => $m[3] ?? $line,
+                ];
+            }
+            $entries = array_reverse($entries);
+        }
+
+        $this->view('admin/logs', [
+            'title'   => 'Error Logs',
+            'entries' => $entries,
+            'date'    => $date,
+            'level'   => $level,
+            'username' => $_SESSION['username'] ?? '',
+        ]);
+    }
+
+    public function clearLogs(): void
+    {
+        $this->validateCsrf();
+        $logDir = __DIR__ . '/../../storage/logs/';
+        $date = $_POST['date'] ?? '';
+        if ($date !== '') {
+            $file = $logDir . 'error-' . $date . '.log';
+            if (file_exists($file)) unlink($file);
+            Flash::success("Log cleared for $date.");
+        } else {
+            array_map('unlink', glob($logDir . '*.log'));
+            Flash::success('All logs cleared.');
+        }
+        $this->redirect('/admin/logs');
+    }
+
+    public function uploads(): void
+    {
+        $songDir = UPLOAD_PATH;
+        $files = [];
+
+        if (is_dir($songDir)) {
+            $iterator = new DirectoryIterator($songDir);
+            foreach ($iterator as $f) {
+                if ($f->isFile()) {
+                    $files[] = [
+                        'name'     => $f->getFilename(),
+                        'size'     => $f->getSize(),
+                        'modified' => date('Y-m-d H:i', $f->getMTime()),
+                    ];
+                }
+            }
+            usort($files, fn($a, $b) => $b['modified'] <=> $a['modified']);
+        }
+
+        $totalSize = array_sum(array_column($files, 'size'));
+
+        $this->view('admin/uploads', [
+            'title'     => 'Manage Uploads',
+            'files'     => $files,
+            'totalSize' => $totalSize,
+            'username'  => $_SESSION['username'] ?? '',
+        ]);
+    }
+
+    public function deleteUpload(): void
+    {
+        $this->validateCsrf();
+        $name = basename($_POST['file'] ?? '');
+        if ($name === '') $this->redirect('/admin/uploads');
+
+        $file = UPLOAD_PATH . $name;
+        if (file_exists($file)) {
+            unlink($file);
+            $this->db->prepare('DELETE FROM songs WHERE file_path = :fp')->execute(['fp' => $name]);
+            Flash::success('File deleted.');
+        }
+        $this->redirect('/admin/uploads');
+    }
+
+    public function toggleMaintenance(): void
+    {
+        $this->validateCsrf();
+        $file = __DIR__ . '/../../storage/.maintenance';
+        if (file_exists($file)) {
+            unlink($file);
+            Flash::success('Maintenance mode disabled.');
+        } else {
+            file_put_contents($file, date('Y-m-d H:i:s'));
+            Flash::success('Maintenance mode enabled.');
+        }
+        $this->redirect($_SERVER['HTTP_REFERER'] ?? '/admin');
+    }
+
+    private static function dirSize(string $dir): float
+    {
+        $size = 0;
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS)) as $f) {
+            $size += $f->getSize();
+        }
+        return round($size / 1048576, 2);
     }
 }

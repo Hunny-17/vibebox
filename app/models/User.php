@@ -43,16 +43,38 @@ class User extends Model
     public function create(array $data): int
     {
         $stmt = $this->db->prepare(
-            'INSERT INTO users (username, email, password, role, created_at)
-             VALUES (:username, :email, :password, :role, NOW())'
+            'INSERT INTO users (username, email, password, role, email_verified, verification_token, created_at)
+             VALUES (:username, :email, :password, :role, :email_verified, :verification_token, NOW())'
         );
         $stmt->execute([
-            'username' => $data['username'],
-            'email'    => $data['email'],
-            'password' => $data['password'],
-            'role'     => $data['role'],
+            'username'           => $data['username'],
+            'email'              => $data['email'],
+            'password'           => $data['password'],
+            'role'               => $data['role'],
+            'email_verified'     => $data['email_verified'] ?? 0,
+            'verification_token' => $data['verification_token'] ?? null,
         ]);
         return (int) $this->db->lastInsertId();
+    }
+
+    public function findByVerificationToken(string $token): ?array
+    {
+        $stmt = $this->db->prepare('SELECT * FROM users WHERE verification_token = :token LIMIT 1');
+        $stmt->execute(['token' => $token]);
+        $user = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $user ?: null;
+    }
+
+    public function verifyEmail(int $id): bool
+    {
+        $stmt = $this->db->prepare('UPDATE users SET email_verified = 1, verification_token = NULL WHERE id = :id');
+        return $stmt->execute(['id' => $id]);
+    }
+
+    public function setVerificationToken(int $id, string $token): bool
+    {
+        $stmt = $this->db->prepare('UPDATE users SET verification_token = :token WHERE id = :id');
+        return $stmt->execute(['token' => $token, 'id' => $id]);
     }
 
     public function updateUsername(int $id, string $username): bool

@@ -1,0 +1,25 @@
+<IfModule mod_headers.c>
+    # Audio: cache 30 days, allow ranges
+    <FilesMatch "\.(mp3|wav|ogg|flac|m4a)$">
+        Header set Cache-Control "public, max-age=2592000, immutable"
+        Header set Accept-Ranges "bytes"
+        Header unset X-Frame-Options
+    </FilesMatch>
+
+    # Images: cache 7 days
+    <FilesMatch "\.(jpg|jpeg|png|gif|webp|svg)$">
+        Header set Cache-Control "public, max-age=604800"
+    </FilesMatch>
+</IfModule>
+
+# Disable directory listing
+Options -Indexes
+
+# Block PHP execution in uploads
+<IfModule mod_php.c>
+    php_flag engine off
+</IfModule>
+<FilesMatch "\.(php|phtml|php3|php4|php5|inc)$">
+    Order Deny,Allow
+    Deny from all
+</FilesMatch>

@@ -32,13 +32,14 @@ class Playlist extends Model
     public function create(array $data): int
     {
         $stmt = $this->db->prepare(
-            'INSERT INTO playlists (user_id, name, created_at)
-             VALUES (:user_id, :name, NOW())'
+            'INSERT INTO playlists (user_id, name, cover_path, created_at)
+             VALUES (:user_id, :name, :cover_path, NOW())'
         );
 
         $stmt->execute([
             'user_id' => $data['user_id'],
             'name'    => $data['name'],
+            'cover_path' => $data['cover_path'] ?? null,
         ]);
 
         return (int) $this->db->lastInsertId();
@@ -47,11 +48,11 @@ class Playlist extends Model
     public function getSongs(int $playlistId): array
     {
         $stmt = $this->db->prepare(
-            'SELECT s.*
+            'SELECT s.*, ps.sort_order
              FROM songs s
              JOIN playlist_songs ps ON s.id = ps.song_id
              WHERE ps.playlist_id = :playlist_id
-             ORDER BY ps.added_at ASC'
+             ORDER BY ps.sort_order ASC, ps.added_at ASC'
         );
         $stmt->execute(['playlist_id' => $playlistId]);
 
@@ -60,15 +61,41 @@ class Playlist extends Model
 
     public function addSong(int $playlistId, int $songId): bool
     {
+        $maxOrder = $this->db->prepare(
+            'SELECT COALESCE(MAX(sort_order), 0) + 1 FROM playlist_songs WHERE playlist_id = :pid'
+        );
+        $maxOrder->execute(['pid' => $playlistId]);
+        $nextOrder = (int) $maxOrder->fetchColumn();
+
         $stmt = $this->db->prepare(
-            'INSERT IGNORE INTO playlist_songs (playlist_id, song_id, added_at)
-             VALUES (:playlist_id, :song_id, NOW())'
+            'INSERT IGNORE INTO playlist_songs (playlist_id, song_id, added_at, sort_order)
+             VALUES (:playlist_id, :song_id, NOW(), :sort_order)'
         );
 
         return $stmt->execute([
             'playlist_id' => $playlistId,
             'song_id'     => $songId,
+            'sort_order'  => $nextOrder,
         ]);
+    }
+
+    public function removeSong(int $playlistId, int $songId): bool
+    {
+        $stmt = $this->db->prepare(
+            'DELETE FROM playlist_songs WHERE playlist_id = :pid AND song_id = :sid'
+        );
+        return $stmt->execute(['pid' => $playlistId, 'sid' => $songId]);
+    }
+
+    public function reorderSongs(int $playlistId, array $songIds): bool
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE playlist_songs SET sort_order = :ord WHERE playlist_id = :pid AND song_id = :sid'
+        );
+        foreach ($songIds as $i => $sid) {
+            $stmt->execute(['ord' => $i, 'pid' => $playlistId, 'sid' => (int) $sid]);
+        }
+        return true;
     }
 
     public function rename(int $id, int $userId, string $name): bool
@@ -78,6 +105,12 @@ class Playlist extends Model
         );
 
         return $stmt->execute(['name' => $name, 'id' => $id, 'user_id' => $userId]);
+    }
+
+    public function updateCover(int $id, ?string $coverPath): bool
+    {
+        $stmt = $this->db->prepare('UPDATE playlists SET cover_path = :cover WHERE id = :id');
+        return $stmt->execute(['cover' => $coverPath, 'id' => $id]);
     }
 
     public function delete(int $id, int $userId): bool

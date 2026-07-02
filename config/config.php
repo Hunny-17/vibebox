@@ -14,6 +14,7 @@ define('APP_NAME', 'Vibebox');
 
 define('UPLOAD_PATH', __DIR__ . '/../public/uploads/songs/');
 define('UPLOAD_URL', BASE_URL . '/uploads/songs/');
+define('COVER_URL', BASE_URL . '/uploads/covers/');
 
 define('SMTP_HOST', Env::get('SMTP_HOST', 'smtp-relay.brevo.com'));
 define('SMTP_PORT', (int) Env::get('SMTP_PORT', 587));
@@ -24,3 +25,33 @@ define('SMTP_FROM_NAME', Env::get('SMTP_FROM_NAME', 'Vibebox'));
 
 define('SESSION_TIMEOUT', 86400); // 24 hours
 define('SESSION_LIFETIME', 604800); // 7 days max
+
+// Validation limits
+define('MIN_PASSWORD_LENGTH', 8);
+define('MAX_USERNAME_LENGTH', 50);
+define('MIN_USERNAME_LENGTH', 2);
+define('MAX_TITLE_LENGTH', 255);
+define('MAX_ARTIST_LENGTH', 255);
+define('MAX_MOOD_LENGTH', 50);
+define('MAX_GENRE_LENGTH', 50);
+define('MAX_LYRICS_LENGTH', 10000);
+define('MAX_PLAYLIST_NAME_LENGTH', 100);
+
+// File upload limits
+define('MAX_FILE_SIZE', 52428800); // 50 MB
+define('MAX_COVER_SIZE', 2097152); // 2 MB
+define('ALLOWED_AUDIO_MIMES', 'audio/mpeg,audio/mp3,audio/wav,audio/x-wav');
+define('ALLOWED_AUDIO_EXTENSIONS', 'mp3,wav');
+define('ALLOWED_IMAGE_MIMES', 'image/jpeg,image/png,image/webp,image/gif');
+define('ALLOWED_IMAGE_EXTENSIONS', 'jpg,jpeg,png,webp,gif');
+
+// Pagination
+define('PAGINATION_LIMIT', 20);
+
+// Rate limits
+define('RATE_LIMIT_LOGIN_MAX', 5);
+define('RATE_LIMIT_LOGIN_WINDOW', 300);
+define('RATE_LIMIT_REGISTER_MAX', 3);
+define('RATE_LIMIT_REGISTER_WINDOW', 600);
+define('RATE_LIMIT_RESEND_VERIFICATION_MAX', 2);
+define('RATE_LIMIT_RESEND_VERIFICATION_WINDOW', 300);

@@ -31,7 +31,7 @@ class Middleware
 
         if (!$user || !empty($user['is_banned'])) {
             self::destroySession();
-            header('Location: ' . BASE_URL . '/login');
+            header('Location: ' . BASE_URL . '/login?banned=1');
             exit;
         }
 
@@ -39,14 +39,14 @@ class Middleware
         $sessionVersion = (int) ($_SESSION['_session_version'] ?? 0);
         if ($sessionVersion > 0 && $sessionVersion !== $storedVersion) {
             self::destroySession();
-            header('Location: ' . BASE_URL . '/login');
+            header('Location: ' . BASE_URL . '/login?reauth=1');
             exit;
         }
 
         $lastActivity = $_SESSION['_last_activity'] ?? 0;
         if ($lastActivity > 0 && (time() - $lastActivity) > SESSION_TIMEOUT) {
             self::destroySession();
-            header('Location: ' . BASE_URL . '/login');
+            header('Location: ' . BASE_URL . '/login?expired=1');
             exit;
         }
 

@@ -1,14 +1,14 @@
 <?php require __DIR__ . '/../partials/head.php'; ?>
 <body>
 <div class="app-layout">
-    <?php require __DIR__ . '/../partials/admin_sidebar.php'; ?>
+    <?php $adminActive = 'songs'; require __DIR__ . '/../partials/admin_sidebar.php'; ?>
     <main class="main-content">
         <a href="<?= BASE_URL ?>/admin/songs" class="back">&larr; Back to Songs</a>
         <h1 class="mb-4">Edit Song</h1>
 
         <div class="card" style="max-width:520px">
             <div class="card-body">
-                <form method="POST" action="<?= BASE_URL ?>/admin/songs/edit">
+                <form method="POST" action="<?= BASE_URL ?>/admin/songs/edit" enctype="multipart/form-data">
                     <input type="hidden" name="_token" value="<?= $_csrf_token ?>">
                     <input type="hidden" name="id" value="<?= (int) $song['id'] ?>">
 
@@ -42,6 +42,16 @@
                             </option>
                         <?php endforeach; ?>
                     </select>
+
+                    <label for="cover" class="form-label mt-3">Cover Art (optional)</label>
+                    <input type="file" id="cover" name="cover" class="form-control" accept="image/jpeg,image/png,image/webp,image/gif">
+                    <?php if (!empty($song['cover_path'])): ?>
+                        <p class="mt-2" style="font-size:0.8rem;color:var(--text-muted)">Current: <?= htmlspecialchars($song['cover_path']) ?></p>
+                    <?php endif; ?>
+
+                    <label for="lyrics" class="form-label mt-3">Lyrics</label>
+                    <textarea id="lyrics" name="lyrics" class="form-control" rows="6"
+                              placeholder="Optional – plain text or timed [mm:ss.xx] lyrics"><?= htmlspecialchars($song['lyrics'] ?? '') ?></textarea>
 
                     <div class="d-flex gap-2 mt-4">
                         <button type="submit" class="btn btn-primary">Save</button>

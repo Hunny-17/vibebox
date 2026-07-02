@@ -81,7 +81,7 @@ class ErrorHandler
         $message = 'Something went wrong. Please try again later.';
 
         if (!empty($_SESSION)) {
-            $_SESSION['flash_error'] = $message;
+            Flash::error($message);
         }
 
         if (!headers_sent() && !empty($_SESSION['user_id'])) {

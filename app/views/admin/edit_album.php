@@ -1,7 +1,7 @@
 <?php require __DIR__ . '/../partials/head.php'; ?>
 <body>
 <div class="app-layout">
-    <?php require __DIR__ . '/../partials/admin_sidebar.php'; ?>
+    <?php $adminActive = 'albums'; require __DIR__ . '/../partials/admin_sidebar.php'; ?>
     <main class="main-content">
         <a href="<?= BASE_URL ?>/admin/albums" class="back">&larr; Back to Albums</a>
         <h1 class="mb-4"><?= !empty($album) ? 'Edit Album' : 'Create Album' ?></h1>

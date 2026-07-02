@@ -8,10 +8,9 @@
                 <?php if (!empty($error)): ?>
                     <div class="toast-msg toast-error"><?= htmlspecialchars($error) ?></div>
                 <?php endif; ?>
-                <?php if (!empty($_SESSION['flash_success'])): ?>
-                    <div class="toast-msg toast-success"><?= htmlspecialchars($_SESSION['flash_success']) ?></div>
-                    <?php unset($_SESSION['flash_success']); ?>
-                <?php endif; ?>
+                <?php foreach ($flashMessages as $msg): ?>
+                    <div class="toast-msg toast-<?= $msg['type'] ?>"><?= htmlspecialchars($msg['message']) ?></div>
+                <?php endforeach; ?>
             </div>
 
             <form method="POST" action="<?= BASE_URL ?>/forgot-password" data-validate>

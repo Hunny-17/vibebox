@@ -1,0 +1,12 @@
+{
+  "name": "Vibebox",
+  "short_name": "Vibebox",
+  "description": "Self-hosted music streaming",
+  "start_url": "/vibebox/songs",
+  "display": "standalone",
+  "background_color": "#0f0a1a",
+  "theme_color": "#8b5cf6",
+  "icons": [
+    { "src": "/vibebox/assets/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

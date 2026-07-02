@@ -63,9 +63,9 @@ class PasswordController extends Controller
 
         if (!$sent) {
             ErrorHandler::log('PASSWORD', 'Failed to send reset email to: ' . $email);
-            $_SESSION['flash_success'] = 'If the email exists, a reset link has been sent.';
+            Flash::success('If the email exists, a reset link has been sent.');
         } else {
-            $_SESSION['flash_success'] = 'Check your email for the reset link.';
+            Flash::success('Check your email for the reset link.');
         }
         $this->redirect('/forgot-password');
     }
@@ -86,7 +86,7 @@ class PasswordController extends Controller
         $row = $stmt->fetch();
 
         if (!$row) {
-            $_SESSION['flash_success'] = 'Invalid or expired reset link.';
+            Flash::success('Invalid or expired reset link.');
             $this->redirect('/forgot-password');
             return;
         }
@@ -129,7 +129,7 @@ class PasswordController extends Controller
         }
 
         if (!$row) {
-            $_SESSION['flash_success'] = 'Invalid or expired reset link.';
+            Flash::success('Invalid or expired reset link.');
             $this->redirect('/forgot-password');
             return;
         }
@@ -147,7 +147,7 @@ class PasswordController extends Controller
             return;
         }
 
-        $_SESSION['flash_success'] = 'Password reset successfully. Please login.';
+        Flash::success('Password reset successfully. Please login.');
         $this->redirect('/login');
     }
 }

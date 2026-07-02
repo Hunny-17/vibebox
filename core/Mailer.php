@@ -37,4 +37,35 @@ class Mailer
             return false;
         }
     }
+
+    public static function sendVerificationEmail(string $email, string $token): bool
+    {
+        $mail = new PHPMailer(true);
+
+        try {
+            $mail->isSMTP();
+            $mail->Host       = SMTP_HOST;
+            $mail->SMTPAuth   = true;
+            $mail->Username   = SMTP_USER;
+            $mail->Password   = SMTP_PASS;
+            $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
+            $mail->Port       = SMTP_PORT;
+
+            $mail->setFrom(SMTP_FROM, SMTP_FROM_NAME);
+            $mail->addAddress($email);
+
+            $mail->isHTML(true);
+            $mail->Subject = 'Vibebox — Verify your email';
+            $mail->Body    = '<p>Welcome to Vibebox!</p>'
+                           . '<p>Click the link below to verify your email address:</p>'
+                           . '<p><a href="' . BASE_URL . '/verify-email?token=' . urlencode($token) . '">Verify Email</a></p>'
+                           . '<p>This link expires in 24 hours.</p>'
+                           . '<p>If you did not create an account, ignore this email.</p>';
+
+            $mail->send();
+            return true;
+        } catch (Exception $e) {
+            return false;
+        }
+    }
 }
