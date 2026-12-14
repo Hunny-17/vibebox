@@ -2,12 +2,12 @@
 <body>
 <div class="app-layout">
     <?php $adminActive = 'songs'; require __DIR__ . '/../partials/admin_sidebar.php'; ?>
-    <main class="main-content">
-        <a href="<?= BASE_URL ?>/admin/songs" class="back">&larr; Back to Songs</a>
-        <h1 class="mb-4">Edit Song</h1>
+    <main class="main-content admin-page admin-edit-page">
+        <header class="admin-page-header">
+            <div><a href="<?= BASE_URL ?>/admin/songs" class="back">&larr; Songs</a><h1 class="admin-page-title">Edit song</h1><p>Update catalog metadata without replacing the audio file.</p></div>
+        </header>
 
-        <div class="card" style="max-width:520px">
-            <div class="card-body">
+        <div class="admin-form-panel admin-form-panel-wide">
                 <form method="POST" action="<?= BASE_URL ?>/admin/songs/edit" enctype="multipart/form-data">
                     <input type="hidden" name="_token" value="<?= $_csrf_token ?>">
                     <input type="hidden" name="id" value="<?= (int) $song['id'] ?>">
@@ -55,10 +55,9 @@
 
                     <div class="d-flex gap-2 mt-4">
                         <button type="submit" class="btn btn-primary">Save</button>
-                        <a href="<?= BASE_URL ?>/admin/songs" class="btn btn-secondary" style="background:#2d1f4e;border-color:#2d1f4e;color:#e2e8f0">Cancel</a>
+                        <a href="<?= BASE_URL ?>/admin/songs" class="btn-cancel">Cancel</a>
                     </div>
                 </form>
-            </div>
         </div>
     </main>
 </div>

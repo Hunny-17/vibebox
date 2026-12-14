@@ -32,14 +32,15 @@ class Playlist extends Model
     public function create(array $data): int
     {
         $stmt = $this->db->prepare(
-            'INSERT INTO playlists (user_id, name, cover_path, created_at)
-             VALUES (:user_id, :name, :cover_path, NOW())'
+            'INSERT INTO playlists (user_id, name, cover_path, is_public, created_at)
+             VALUES (:user_id, :name, :cover_path, :is_public, NOW())'
         );
 
         $stmt->execute([
             'user_id' => $data['user_id'],
             'name'    => $data['name'],
             'cover_path' => $data['cover_path'] ?? null,
+            'is_public' => !empty($data['is_public']) ? 1 : 0,
         ]);
 
         return (int) $this->db->lastInsertId();
@@ -61,6 +62,12 @@ class Playlist extends Model
 
     public function addSong(int $playlistId, int $songId): bool
     {
+        $exists = $this->db->prepare(
+            'SELECT 1 FROM playlist_songs WHERE playlist_id = :pid AND song_id = :sid LIMIT 1'
+        );
+        $exists->execute(['pid' => $playlistId, 'sid' => $songId]);
+        if ($exists->fetchColumn()) return false;
+
         $maxOrder = $this->db->prepare(
             'SELECT COALESCE(MAX(sort_order), 0) + 1 FROM playlist_songs WHERE playlist_id = :pid'
         );
@@ -72,11 +79,12 @@ class Playlist extends Model
              VALUES (:playlist_id, :song_id, NOW(), :sort_order)'
         );
 
-        return $stmt->execute([
+        $stmt->execute([
             'playlist_id' => $playlistId,
             'song_id'     => $songId,
             'sort_order'  => $nextOrder,
         ]);
+        return $stmt->rowCount() > 0;
     }
 
     public function removeSong(int $playlistId, int $songId): bool
@@ -92,10 +100,28 @@ class Playlist extends Model
         $stmt = $this->db->prepare(
             'UPDATE playlist_songs SET sort_order = :ord WHERE playlist_id = :pid AND song_id = :sid'
         );
-        foreach ($songIds as $i => $sid) {
-            $stmt->execute(['ord' => $i, 'pid' => $playlistId, 'sid' => (int) $sid]);
+        $this->db->beginTransaction();
+        try {
+            foreach ($songIds as $i => $sid) {
+                $stmt->execute(['ord' => $i, 'pid' => $playlistId, 'sid' => (int) $sid]);
+            }
+            $this->db->commit();
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            return false;
         }
         return true;
+    }
+
+    public function getSongIds(int $playlistId): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT song_id FROM playlist_songs WHERE playlist_id = :pid ORDER BY song_id ASC'
+        );
+        $stmt->execute(['pid' => $playlistId]);
+        return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
     }
 
     public function rename(int $id, int $userId, string $name): bool
@@ -107,21 +133,33 @@ class Playlist extends Model
         return $stmt->execute(['name' => $name, 'id' => $id, 'user_id' => $userId]);
     }
 
-    public function updateCover(int $id, ?string $coverPath): bool
+    public function updateCover(int $id, ?string $coverPath, ?string $expectedCover): bool
     {
-        $stmt = $this->db->prepare('UPDATE playlists SET cover_path = :cover WHERE id = :id');
-        return $stmt->execute(['cover' => $coverPath, 'id' => $id]);
+        $stmt = $this->db->prepare('UPDATE playlists SET cover_path = :cover WHERE id = :id AND cover_path <=> :expected');
+        $stmt->execute(['cover' => $coverPath, 'id' => $id, 'expected' => $expectedCover]);
+        return $stmt->rowCount() === 1;
     }
 
-    public function delete(int $id, int $userId): bool
+    public function setVisibility(int $id, int $userId, bool $isPublic): bool
     {
-        $this->db->prepare('DELETE FROM playlist_songs WHERE playlist_id = :pid')
-                 ->execute(['pid' => $id]);
-
         $stmt = $this->db->prepare(
-            'DELETE FROM playlists WHERE id = :id AND user_id = :user_id'
+            'UPDATE playlists SET is_public = :public WHERE id = :id AND user_id = :user_id'
+        );
+        $stmt->execute([
+            'public' => $isPublic ? 1 : 0,
+            'id' => $id,
+            'user_id' => $userId,
+        ]);
+        return $stmt->rowCount() > 0;
+    }
+
+    public function delete(int $id, int $userId, ?string $expectedCover): bool
+    {
+        $stmt = $this->db->prepare(
+            'DELETE FROM playlists WHERE id = :id AND user_id = :user_id AND cover_path <=> :cover'
         );
 
-        return $stmt->execute(['id' => $id, 'user_id' => $userId]);
+        $stmt->execute(['id' => $id, 'user_id' => $userId, 'cover' => $expectedCover]);
+        return $stmt->rowCount() === 1;
     }
 }

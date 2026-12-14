@@ -1,0 +1,115 @@
+.listen-page { --listen-accent: #ba9cff; --listen-tint: #352655; --listen-zero: #2a2337; --listen-story-start: #352052; --listen-story-end: #163b44; }
+[data-theme="light"] .listen-page { --listen-accent: #6231af; --listen-tint: #eee4ff; --listen-zero: #eeebf0; --listen-story-start: #462670; --listen-story-end: #1f5660; }
+.listen-page [hidden] { display: none !important; }
+.listen-page :focus-visible { outline: 2px solid var(--listen-accent); outline-offset: 2px; }
+.listen-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.listen-heading h1 { margin: 0; }
+.listen-tabs, .listen-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.listen-tabs { border-bottom: 1px solid var(--border); margin-block: 8px; }
+.listen-tabs a, .listen-filters a {
+    min-height: 38px; display: inline-flex; align-items: center; padding: 5px 9px;
+    color: var(--text-muted); text-decoration: none; font-size: .875rem;
+}
+.listen-tabs a[aria-current] { color: var(--listen-accent); border-bottom: 2px solid; }
+.listen-filters { margin: 14px 0; }
+.listen-filters a[aria-current] { background: var(--listen-tint); color: var(--listen-accent); border-radius: 6px; }
+.listen-band { padding: 16px 0; border-top: 1px solid var(--border); }
+.listen-band h2 { font-size: 1.125rem; margin: 0 0 10px; }
+.listen-band h3 { font-size: .9375rem; margin: 4px 0 9px; }
+.listen-section-title { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 3px 10px; }
+.listen-section-title span, .listen-muted, .listen-values { color: var(--text-muted); font-size: .8125rem; }
+.listen-metrics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 0 0 12px; }
+.listen-metrics > div { padding-block: 8px; border-top: 2px solid var(--listen-tint); }
+.listen-metrics dt, .listen-dna dt { color: var(--text-muted); font-size: .8125rem; font-weight: 500; }
+.listen-metrics dd { margin: 3px 0 0; font-size: 1.375rem; font-weight: 700; overflow-wrap: anywhere; }
+.listen-metrics [data-metric="time"] { font-size: .9375rem; }
+.listen-rankings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 24px; }
+.listen-ranking { list-style-position: inside; margin: 0; padding: 0; }
+.listen-ranking li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 5px; padding: 5px 0; border-bottom: 1px solid var(--border); counter-increment: ranking; }
+.listen-ranking li::before { content: counter(ranking); opacity: .72; font-variant-numeric: tabular-nums; }
+.listen-ranking strong, .listen-ranking small { display: block; overflow-wrap: anywhere; }
+.listen-dna { margin: 0; }
+.listen-dna dd { font-weight: 650; margin: 2px 0 8px; overflow-wrap: anywhere; }
+.listen-activity { height: 110px; display: flex; gap: 2px; align-items: end; border-bottom: 1px solid var(--border); }
+.listen-activity span { flex: 1; min-width: 0; height: max(1px, var(--bar)); background: var(--listen-accent); border-radius: 3px 3px 0 0; }
+.listen-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(106px, 1fr)); gap: 3px; }
+.listen-heatmap { table-layout: fixed; width: 100%; min-width: 0; border-collapse: separate; border-spacing: 2px; }
+.listen-heatmap tr > :first-child { width: 33px; text-align: start; }
+.listen-heatmap th { color: var(--text-muted); font-size: .6875rem; }
+.listen-heatmap td[data-level] { height: 15px; border-radius: 2px; background: var(--listen-zero); }
+.listen-heatmap [data-level="1"] { background: #593c75 !important; }
+.listen-heatmap [data-level="2"] { background: #8253ac !important; }
+.listen-heatmap [data-level="3"] { background: #a373d6 !important; }
+.listen-heatmap [data-level="4"] { background: #d1aaff !important; }
+[data-theme="light"] .listen-heatmap [data-level="1"] { background: #ded0ef !important; }
+[data-theme="light"] .listen-heatmap [data-level="2"] { background: #b991d9 !important; }
+[data-theme="light"] .listen-heatmap [data-level="3"] { background: #9869c2 !important; }
+[data-theme="light"] .listen-heatmap [data-level="4"] { background: #653395 !important; }
+.listen-definitions { padding: 10px 0; color: var(--text-muted); border-top: 1px solid var(--border); font-size: .875rem; }
+.listen-definitions p { margin: 6px 0; }
+.listen-privacy { display: grid; justify-items: start; gap: 12px; margin: 12px 0 20px; }
+.listen-delete { display: inline-block; margin: 0 6px 8px 0; }
+.listen-resume { list-style: none; margin: 0; padding: 0; }
+.listen-resume li { display: flex; flex-wrap: wrap; gap: 5px; margin-block: 5px; }
+.listen-resume button { overflow-wrap: anywhere; }
+.listen-source { display: inline-block; margin-inline-end: 12px; }
+.listen-period-form, .listen-wrap-controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; }
+.listen-period-form { padding-block: 8px; }
+.listen-period-form label { display: grid; gap: 3px; min-width: 0; color: var(--text-muted); font-size: .8125rem; }
+.listen-period-form input, .listen-period-form button, .listen-story-nav button {
+    max-width: 100%; min-height: 40px; padding: 4px 8px; border-radius: 6px;
+    background: var(--bg-card); color: var(--text); border: 1px solid var(--border);
+}
+.listen-period-form button { background: var(--listen-tint); color: var(--listen-accent); }
+.listen-period-form a { margin-block: auto 7px; }
+.listen-entry-time { color: var(--text-muted); font-size: .6875rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.listen-page .history-song-list > .song-row .s-col-title { min-width: 0; }
+.listen-more { justify-self: center; }
+.ctx-submenu-toggle { color: inherit; background: none; border: 0; text-align: start; width: 100%; padding: 0 16px 0 0; }
+.ctx-submenu.open > .ctx-submenu-wrap { display: block; }
+.listen-story { position: relative; max-width: 760px; }
+.listen-slide {
+    background: linear-gradient(140deg, var(--listen-story-start), var(--listen-story-end)); color: #fff;
+    min-height: 320px; border-radius: 8px; padding: 24px 20px 72px; margin-block: 8px;
+    overflow-wrap: anywhere;
+}
+.listen-slide h2 { font-size: 3rem; line-height: 1.06; margin: 0 0 8px; }
+.listen-slide p { color: #f2e7fa; }
+.listen-slide .listen-ranking li { border-color: rgb(255 255 255 / .2); }
+.listen-slide .listen-dna dt, .listen-slide .listen-muted { color: #e9def3; }
+.listen-story-nav {
+    position: absolute; bottom: 12px; left: 20px; right: 20px; display: flex; justify-content: space-between;
+    align-items: center; color: #fff; font-variant-numeric: tabular-nums;
+}
+.listen-story-nav button { width: 42px; color: #fff; background: rgb(0 0 0 / .22); border-color: rgb(255 255 255 / .55); }
+.listen-story-nav button[aria-disabled="true"] { opacity: .5; }
+@media (min-width: 768px) {
+    .listen-page .history-song-list { min-width: 0; }
+    .listen-page .history-song-list > .song-row { grid-template-columns: 48px minmax(0, 1fr) 68px 36px 36px 36px 36px; }
+    .listen-page .history-song-list > .song-list-header { grid-template-columns: 48px minmax(0, 1fr) 68px 36px 36px 36px 36px; }
+}
+@media (max-width: 767.98px) {
+    .listen-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px 8px; }
+    .listen-metrics dd { font-size: 1.125rem; }
+    .listen-tabs a, .listen-filters a { padding-inline: 6px; font-size: .8125rem; }
+    .listen-rankings { grid-template-columns: 1fr; }
+    .listen-history-filter { display: grid; grid-template-columns: 1fr 1fr; }
+    .listen-history-filter .listen-search { grid-column: 1 / -1; }
+    .listen-page .history-song-list { margin-inline: 0; min-width: 0; }
+    .listen-page .history-song-list > .song-row {
+        grid-template-columns: 40px minmax(0, 1fr) 40px 40px 40px; gap: 3px;
+        min-height: 65px; padding: 4px 2px;
+    }
+    .listen-page .history-song-list > .song-row .s-col-fav { display: flex; grid-column: 3; grid-row: 1; min-width: 0; width: auto; }
+    .listen-page .history-song-list > .song-row .s-col-play, .listen-page .history-song-list > .song-row .s-col-dur { display: none; }
+    .listen-page .history-song-list > .song-row .s-col-q { display: flex; grid-column: 4; grid-row: 1; }
+    .listen-page .history-song-list > .song-row .listen-more { grid-column: 5; grid-row: 1; }
+    .listen-page .history-song-list .song-row :is(.queue-add-btn, .listen-more) { width: 38px; height: 40px; }
+    .listen-page .history-song-list .song-row .s-col-title { display: grid; gap: 0; }
+    .listen-page .history-song-list .song-row .song-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .listen-slide { padding-inline: 14px; }
+    .listen-slide h2 { font-size: 2.25rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .listen-page *, .listen-page *::before { transition: none; animation: none; scroll-behavior: auto; }
+}

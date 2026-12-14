@@ -9,11 +9,18 @@ class FavoriteController extends Controller
     {
         $favorite = new Favorite($this->db);
         $userId   = $this->currentUserId();
+        $page     = max(1, (int)($_GET['page'] ?? 1));
+        $limit    = 20;
+        $offset   = ($page - 1) * $limit;
+        $total    = $favorite->countByUser($userId);
+        $totalPages = (int) ceil($total / $limit);
 
         $this->view('favorites/index', [
-            'title'    => 'My Favorites',
-            'songs'    => $favorite->findByUserId($userId),
-            'username' => $_SESSION['username'] ?? '',
+            'title'      => 'My Favorites',
+            'songs'      => $favorite->findPaginated($userId, $limit, $offset),
+            'page'       => $page,
+            'totalPages' => $totalPages,
+            'username'   => $_SESSION['username'] ?? '',
         ]);
     }
 
@@ -35,6 +42,7 @@ class FavoriteController extends Controller
             $favorite->add($userId, $songId);
         }
 
-        $this->redirect('/songs');
+        // Quay lai trang truoc do (favorites, songs, albums...)
+        $this->redirect($_SERVER['HTTP_REFERER'] ?? '/songs');
     }
 }

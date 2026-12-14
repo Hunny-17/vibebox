@@ -1,12 +1,17 @@
 {
   "name": "Vibebox",
   "short_name": "Vibebox",
-  "description": "Self-hosted music streaming",
-  "start_url": "/vibebox/songs",
+  "description": "Your music library, playlists, favorites, and listening history.",
+  "id": "../",
+  "start_url": "../songs",
+  "scope": "../",
   "display": "standalone",
   "background_color": "#0f0a1a",
-  "theme_color": "#8b5cf6",
+  "theme_color": "#5146d9",
   "icons": [
-    { "src": "/vibebox/assets/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "assets/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ]
 }

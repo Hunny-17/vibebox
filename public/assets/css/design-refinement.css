@@ -1,0 +1,31 @@
+.app-layout :is(.main-content,.sidebar,.mobile-drawer,.bottom-nav) :focus-visible,
+#now-playing :focus-visible,#queue-panel :focus-visible {
+    outline:2px solid var(--focus-ring);
+    outline-offset:2px;
+}
+.app-layout :is(.home-page,.discover-page,.smart-library,.listen-page) :is(h1,h2,h3) {
+    letter-spacing:0;
+    overflow-wrap:anywhere;
+}
+.app-layout :is(.discover-tabs,.is-chips) [aria-current="page"] {
+    border-color:var(--focus-ring);
+    text-decoration:underline;
+    text-underline-offset:3px;
+}
+.intelligent-search nav.is-chips {
+    justify-content:flex-start;
+    background:transparent;
+    border:0;
+}
+#now-playing .np-settings {
+    background:var(--bg-card);
+    border-color:var(--interactive-border);
+    color:var(--text);
+    overscroll-behavior:contain;
+    scrollbar-gutter:stable;
+}
+#now-playing .np-quality-info {
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    row-gap:6px;
+}
+#now-playing .np-quality-info dt {overflow-wrap:anywhere;}

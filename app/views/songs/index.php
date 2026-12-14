@@ -20,7 +20,7 @@ require __DIR__ . '/../partials/head.php'; ?>
             <?php endfor; ?>
         </div>
         <form method="GET" action="<?= BASE_URL ?>/songs" class="autocomplete-wrap" style="margin-bottom:0" autocomplete="off">
-            <div class="search-wrapper">
+            <div class="search-wrapper <?= !empty($keyword) ? 'has-clear' : '' ?>">
                 <span class="search-icon">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <circle cx="11" cy="11" r="8"/>
@@ -30,6 +30,12 @@ require __DIR__ . '/../partials/head.php'; ?>
                 <input type="text" name="q" class="search-input" placeholder="Search songs..."
                        value="<?= htmlspecialchars($keyword ?? '') ?>"
                        data-autocomplete>
+                <?php if (!empty($keyword)): ?>
+                    <a href="<?= BASE_URL ?>/songs?sort=<?= urlencode($currentSort ?? 'newest') ?><?= !empty($currentMood) ? '&mood=' . urlencode($currentMood) : '' ?>"
+                       class="mobile-search-clear d-md-none" aria-label="Clear search">
+                        <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="M6 6l12 12"/></svg>
+                    </a>
+                <?php endif; ?>
                 <?php if (!empty($currentMood)): ?>
                     <input type="hidden" name="mood" value="<?= htmlspecialchars($currentMood) ?>">
                 <?php endif; ?>
@@ -92,8 +98,8 @@ require __DIR__ . '/../partials/head.php'; ?>
             </div>
         <?php else: ?>
             <div class="content-heading">
-                <h1><?= !empty($currentMood) ? htmlspecialchars($currentMood) : 'All Songs' ?></h1>
-                <span class="song-count">(<?= count($songs) ?>)</span>
+                <h1 id="song-results-heading"><?= !empty($currentMood) ? htmlspecialchars($currentMood) : 'All Songs' ?></h1>
+                <span class="song-count">(<?= (int) ($total ?? count($songs)) ?>)</span>
             </div>
 
             <?php if (empty($keyword) && empty($currentMood) && ($page ?? 1) === 1 && !empty($recentSongs)): ?>
@@ -112,7 +118,7 @@ require __DIR__ . '/../partials/head.php'; ?>
                         $coverUrl = $hasCover ? COVER_URL . htmlspecialchars($rs['cover_path']) : '';
                         $artStyle = $hasCover ? 'background-image:url(' . $coverUrl . ');background-size:cover;background-position:center' : "background:hsl({$hue},55%,40%)";
                         ?>
-                        <div class="recent-card" data-song-id="<?= (int) $rs['id'] ?>" onclick="window.VibeboxPlayer && window.VibeboxPlayer.play({id:<?= (int) $rs['id'] ?>,src:'<?= UPLOAD_URL . htmlspecialchars($rs['file_path']) ?>',cover:'<?= $coverUrl ?>',title:'<?= htmlspecialchars($rs['title'], ENT_QUOTES) ?>',artist:'<?= htmlspecialchars($rs['artist'], ENT_QUOTES) ?>',initials:'<?= htmlspecialchars($initials) ?>',rowEl:document.querySelector('.song-row[data-song-id=\"<?= (int) $rs['id'] ?>\"]')})">
+                        <div class="recent-card" data-song-id="<?= (int) $rs['id'] ?>" data-recent-play data-src="<?= htmlspecialchars(UPLOAD_URL . $rs['file_path']) ?>" data-cover="<?= $coverUrl ?>" data-title="<?= htmlspecialchars($rs['title']) ?>" data-artist="<?= htmlspecialchars($rs['artist']) ?>" data-initials="<?= htmlspecialchars($initials) ?>">
                             <span class="recent-card-art" style="<?= $artStyle ?>"><?= !$hasCover ? htmlspecialchars($initials) : '' ?></span>
                             <span class="recent-card-title"><?= htmlspecialchars($rs['title']) ?></span>
                             <span class="recent-card-artist"><?= htmlspecialchars($rs['artist']) ?></span>
@@ -124,14 +130,39 @@ require __DIR__ . '/../partials/head.php'; ?>
 
             <div class="d-flex gap-2 mb-3">
                 <?php if (!empty($songs)): ?>
-                    <button type="button" class="btn btn-sm btn-primary" onclick="playAllVisible()">▶ Play All</button>
-                    <button type="button" class="btn btn-sm btn-outline-primary" onclick="shuffleAllVisible()">🔀 Shuffle All</button>
+                    <button type="button" class="btn btn-sm btn-primary btn-icon-label" onclick="playAllVisible()"><svg class="ui-icon ui-icon-fill" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>Play All</button>
+                    <button type="button" class="btn btn-sm btn-outline-primary btn-icon-label" onclick="shuffleAllVisible()"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>Shuffle All</button>
                 <?php endif; ?>
             </div>
 
-            <div id="song-listing">
-            <div class="sort-bar">
+            <div id="song-listing" role="region" aria-labelledby="song-results-heading" tabindex="-1"
+                 data-total-songs="<?= (int) ($total ?? count($songs)) ?>" data-current-page="<?= (int) ($page ?? 1) ?>">
+            <?php
+            $sortLabels = [
+                'newest' => 'Newest',
+                'most_played' => 'Most Played',
+                'duration_asc' => 'Shortest',
+                'title_asc' => 'Title A-Z',
+                'title_desc' => 'Title Z-A',
+                'artist_asc' => 'Artist A-Z',
+            ];
+            $activeSortLabel = $sortLabels[$currentSort] ?? $sortLabels['newest'];
+            ?>
+            <div class="mobile-results-toolbar d-md-none">
+                <span class="mobile-results-meta" data-results-count aria-live="polite">
+                    Showing <?= count($songs) ?> of <?= (int) ($total ?? count($songs)) ?> songs
+                </span>
+                <button type="button" class="mobile-sort-trigger" data-mobile-sort-open aria-controls="song-sort-options" aria-expanded="false">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M7 12h10"/><path d="M10 17h4"/></svg>
+                    <?= htmlspecialchars($activeSortLabel) ?>
+                </button>
+            </div>
+            <div class="sort-sheet-backdrop" data-mobile-sort-backdrop hidden></div>
+            <div class="sort-bar" id="song-sort-options" aria-hidden="true">
                 <span class="sort-label">Sort by</span>
+                <button type="button" class="mobile-sort-close d-md-none" data-mobile-sort-close aria-label="Close sort options">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="M6 6l12 12"/></svg>
+                </button>
                 <a href="?sort=newest<?= !empty($currentMood) ? '&mood=' . urlencode($currentMood) : '' ?><?= !empty($keyword) ? '&q=' . urlencode($keyword) : '' ?>"
                    class="sort-option <?= ($currentSort === 'newest') ? 'active' : '' ?>">Newest</a>
                 <a href="?sort=most_played<?= !empty($currentMood) ? '&mood=' . urlencode($currentMood) : '' ?><?= !empty($keyword) ? '&q=' . urlencode($keyword) : '' ?>"
@@ -154,6 +185,7 @@ require __DIR__ . '/../partials/head.php'; ?>
                         <span class="s-col-dur">duration</span>
                         <span class="s-col-fav"></span>
                         <span class="s-col-play"></span>
+                        <span class="s-col-q"></span>
                         <span class="s-col-del"></span>
                         <span class="s-col-dl"></span>
                         <span class="s-col-sh"></span>
@@ -195,8 +227,8 @@ require __DIR__ . '/../partials/head.php'; ?>
                             <span class="song-title"><?= htmlspecialchars($song['title']) ?>
                                 <?php if ($isNew): ?><span class="badge bg-success ms-1" style="font-weight:600">New</span><?php endif; ?></span>
                             <span class="song-artist">
-                                <a href="?q=<?= urlencode($song['artist']) ?><?= !empty($currentMood) ? '&mood=' . urlencode($currentMood) : '' ?><?= !empty($currentSort) ? '&sort=' . urlencode($currentSort) : '' ?>" class="artist-link"><?= htmlspecialchars($song['artist']) ?></a>
-                                <span class="play-count" title="Plays">♪ <?= (int) ($song['play_count'] ?? 0) ?></span>
+                                <a href="<?= BASE_URL ?>/artists/view?name=<?= urlencode($song['artist']) ?>" class="artist-link"><?= htmlspecialchars($song['artist']) ?></a>
+                                <span class="play-count" title="Plays"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg> <?= (int) ($song['play_count'] ?? 0) ?></span>
                             </span>
                             <?php if (!empty($song['mood']) || !empty($song['genre']) || !empty($song['album_name'])): ?>
                                 <span class="song-tags">
@@ -212,33 +244,40 @@ require __DIR__ . '/../partials/head.php'; ?>
                                 </span>
                             <?php endif; ?>
                         </div>
-                        <span class="s-col-dur"><?= !empty($song['duration']) ? gmdate('i:s', (int) $song['duration']) : '--:--' ?></span>
+                        <span class="s-col-dur"><?= !empty($song['duration']) ? Validator::duration((int) $song['duration']) : '--:--' ?></span>
                         <span class="s-col-fav">
-                            <form method="POST" action="<?= BASE_URL ?>/favorites/toggle" class="fav-form">
+                            <form method="POST" action="<?= BASE_URL ?>/favorites/toggle" class="fav-form" data-soft-submit>
                                 <input type="hidden" name="_token" value="<?= $_csrf_token ?>">
                                 <input type="hidden" name="song_id" value="<?= (int) $song['id'] ?>">
                                 <button type="submit"
                                         class="fav-btn <?= $isFavorite ? 'active' : '' ?>"
                                         data-bs-toggle="tooltip"
                                         title="<?= $isFavorite ? 'Remove from favorites' : 'Add to favorites' ?>">
-                                    <?= $isFavorite ? '♥' : '♡' ?>
+                                    <?php if ($isFavorite): ?>
+                                        <svg class="ui-icon ui-icon-fill" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6c-1.8-1.6-4.6-1.4-6.2.5L12 8.1 9.4 5.1C7.8 3.2 5 3 3.2 4.6 1.2 6.3 1 9.4 2.8 11.3l8.1 8.5c.6.6 1.6.6 2.2 0l8.1-8.5c1.8-1.9 1.6-5-.4-6.7Z"/></svg>
+                                    <?php else: ?>
+                                        <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6c-1.8-1.6-4.6-1.4-6.2.5L12 8.1 9.4 5.1C7.8 3.2 5 3 3.2 4.6 1.2 6.3 1 9.4 2.8 11.3l8.1 8.5c.6.6 1.6.6 2.2 0l8.1-8.5c1.8-1.9 1.6-5-.4-6.7Z"/></svg>
+                                    <?php endif; ?>
                                 </button>
                             </form>
                         </span>
                         <span class="s-col-play">
-                            <button class="play-btn play-btn-sm" data-src="<?= UPLOAD_URL . htmlspecialchars($song['file_path']) ?>" title="Play" data-cover="<?= $coverUrl ?>">▶</button>
+                            <button class="play-btn" data-src="<?= UPLOAD_URL . htmlspecialchars($song['file_path']) ?>" title="Play" data-cover="<?= $coverUrl ?>"><svg class="ui-icon ui-icon-fill" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+                        </span>
+                        <span class="s-col-q">
+                            <button type="button" class="queue-add-btn" data-queue-add title="Add to queue">+</button>
                         </span>
                         <span class="s-col-del">
                             <?php if (($_SESSION['role'] ?? '') === 'admin' || (isset($song['uploaded_by']) && (int) $song['uploaded_by'] === (int) ($_SESSION['user_id'] ?? 0))): ?>
                                 <button type="button" class="song-del-btn" data-bs-toggle="tooltip" title="Delete song"
-                                        onclick="deleteSong(<?= (int) $song['id'] ?>, event)">✕</button>
+                                        onclick="deleteSong(<?= (int) $song['id'] ?>, event)"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="M6 6l12 12"/></svg></button>
                             <?php endif; ?>
                         </span>
                         <span class="s-col-dl">
-                            <a href="<?= BASE_URL ?>/songs/download?id=<?= (int) $song['id'] ?>" class="song-dl-btn" title="Download">⬇</a>
+                            <a href="<?= BASE_URL ?>/songs/download?id=<?= (int) $song['id'] ?>" class="song-dl-btn" title="Download"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></a>
                         </span>
                         <span class="s-col-sh">
-                            <button class="song-share-btn" title="Copy share link" onclick="copyShareLink(<?= (int) $song['id'] ?>, event)">🔗</button>
+                            <button class="song-share-btn" title="Copy share link" onclick="copyShareLink(<?= (int) $song['id'] ?>, event)"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.1.1l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.1-.1l-2 2a5 5 0 0 0 7.1 7.1l1.1-1.1"/></svg></button>
                         </span>
                     </div>
                 <?php endforeach; ?>
@@ -253,7 +292,7 @@ require __DIR__ . '/../partials/head.php'; ?>
                     $params['page'] = $p;
                     return '?' . http_build_query($params);
                 }; ?>
-                <nav>
+                <nav class="songs-pagination d-none d-md-block" aria-label="Song pages">
                     <ul class="pagination justify-content-center">
                         <?php if ($page > 1): ?>
                             <li class="page-item">
@@ -274,6 +313,17 @@ require __DIR__ . '/../partials/head.php'; ?>
                         <?php endif; ?>
                     </ul>
                 </nav>
+                <div class="mobile-load-more d-md-none" data-mobile-load-more>
+                    <button type="button" class="mobile-load-more-button" data-load-more-songs
+                            data-next-url="<?= $page < $totalPages ? htmlspecialchars($pageUrl($page + 1)) : '' ?>"
+                            <?= $page >= $totalPages ? 'disabled' : '' ?>>
+                        <span data-load-more-label><?= $page < $totalPages ? 'Load more' : 'All songs loaded' ?></span>
+                    </button>
+                    <div class="mobile-load-more-skeleton" data-load-more-skeleton hidden aria-hidden="true">
+                        <span></span><span></span><span></span>
+                    </div>
+                    <span class="mobile-load-more-feedback" data-load-more-feedback aria-live="polite"></span>
+                </div>
             <?php endif; ?>
             </div> <?php /* end #song-listing */ ?>
         <?php endif; ?>
@@ -324,8 +374,9 @@ require __DIR__ . '/../partials/head.php'; ?>
     form.addEventListener('submit', function(e) {
         e.preventDefault();
         var url = window.location.pathname + '?' + new URLSearchParams(new FormData(form)).toString();
-        fetchSongListing(url);
-        history.pushState(null, '', url);
+        fetchSongListing(url, { scrollToResults: true }).then(function(loaded) {
+            if (loaded) history.pushState(null, '', url);
+        });
     });
 
     input.addEventListener('focus', function() {
@@ -402,25 +453,146 @@ require __DIR__ . '/../partials/head.php'; ?>
     }
 })();
 
-function fetchSongListing(url) {
-    fetch(url)
-        .then(function(r) { return r.text(); })
+function scrollToSongResults() {
+    var listing = document.getElementById('song-listing');
+    if (!listing) return;
+    var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var top = listing.getBoundingClientRect().top + window.scrollY - 16;
+    listing.focus({ preventScroll: true });
+    window.scrollTo({ top: Math.max(0, top), behavior: reduceMotion ? 'auto' : 'smooth' });
+}
+
+function fetchSongListing(url, options) {
+    options = options || {};
+    var oldListing = document.getElementById('song-listing');
+    if (!oldListing) return Promise.resolve(false);
+    if (oldListing.vibeboxRequest) oldListing.vibeboxRequest.abort();
+    var request = new AbortController();
+    oldListing.vibeboxRequest = request;
+    var timeout = window.setTimeout(function () { request.abort(); }, 12000);
+    oldListing.classList.add('is-loading');
+    oldListing.setAttribute('aria-busy', 'true');
+
+    return fetch(url, {
+        credentials: 'same-origin',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        signal: request.signal
+    })
+        .then(function(r) {
+            if (!r.ok) throw new Error('Song listing request failed');
+            return r.text();
+        })
         .then(function(html) {
+            if (!oldListing.isConnected || oldListing.vibeboxRequest !== request) return false;
             var tmp = document.createElement('div');
             tmp.innerHTML = html;
             var newListing = tmp.querySelector('#song-listing');
-            if (!newListing) return;
-            var oldListing = document.getElementById('song-listing');
-            if (!oldListing) return;
+            if (!newListing) throw new Error('Song listing was missing');
             oldListing.outerHTML = newListing.outerHTML;
             var params = new URL(url, window.location.origin).searchParams;
             var sortInput = document.querySelector('input[name="sort"]');
             if (sortInput) sortInput.value = params.get('sort') || 'newest';
+            window.dispatchEvent(new CustomEvent('vibebox:navigated'));
+            if (options.scrollToResults) {
+                window.requestAnimationFrame(scrollToSongResults);
+            }
+            return true;
         })
-        .catch(function() {});
+        .catch(function() {
+            if (oldListing.isConnected && oldListing.vibeboxRequest === request) {
+                oldListing.classList.remove('is-loading');
+                oldListing.removeAttribute('aria-busy');
+            }
+            return false;
+        }).finally(function () { window.clearTimeout(timeout); });
 }
 
+function loadMoreSongs(button) {
+    if (!button || button.disabled) return;
+    var listing = button.closest('#song-listing');
+    var nextUrl = button.getAttribute('data-next-url');
+    var label = button.querySelector('[data-load-more-label]');
+    var feedback = listing ? listing.querySelector('[data-load-more-feedback]') : null;
+    var skeleton = listing ? listing.querySelector('[data-load-more-skeleton]') : null;
+    if (!listing || !nextUrl) return;
+
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    if (label) label.textContent = 'Loading...';
+    if (feedback) feedback.textContent = '';
+    if (skeleton) skeleton.hidden = false;
+
+    fetch(nextUrl, {
+        credentials: 'same-origin',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+    })
+        .then(function(response) {
+            if (!response.ok) throw new Error('Load more request failed');
+            return response.text();
+        })
+        .then(function(html) {
+            var tmp = document.createElement('div');
+            tmp.innerHTML = html;
+            var incomingListing = tmp.querySelector('#song-listing');
+            var incomingList = incomingListing && incomingListing.querySelector('.song-list');
+            var currentList = listing.querySelector('.song-list');
+            if (!incomingListing || !incomingList || !currentList) throw new Error('More songs were missing');
+
+            var rows = Array.prototype.slice.call(incomingList.querySelectorAll('.song-row'));
+            rows.forEach(function(row) {
+                row.classList.add('song-row-enter');
+                currentList.appendChild(row);
+            });
+
+            listing.setAttribute('data-current-page', incomingListing.getAttribute('data-current-page') || '1');
+            listing.setAttribute('data-total-songs', incomingListing.getAttribute('data-total-songs') || String(rows.length));
+
+            var loadedCount = currentList.querySelectorAll('.song-row').length;
+            var totalCount = parseInt(listing.getAttribute('data-total-songs') || String(loadedCount), 10);
+            var countLabel = listing.querySelector('[data-results-count]');
+            if (countLabel) countLabel.textContent = 'Showing ' + loadedCount + ' of ' + totalCount + ' songs';
+
+            var incomingButton = incomingListing.querySelector('[data-load-more-songs]');
+            var incomingNextUrl = incomingButton ? incomingButton.getAttribute('data-next-url') : '';
+            if (incomingNextUrl) {
+                button.setAttribute('data-next-url', incomingNextUrl);
+                button.disabled = false;
+                if (label) label.textContent = 'Load more';
+            } else {
+                button.removeAttribute('data-next-url');
+                button.classList.add('is-complete');
+                if (label) label.textContent = 'All songs loaded';
+            }
+
+            button.removeAttribute('aria-busy');
+            if (skeleton) skeleton.hidden = true;
+            window.dispatchEvent(new CustomEvent('vibebox:navigated'));
+        })
+        .catch(function() {
+            button.disabled = false;
+            button.removeAttribute('aria-busy');
+            if (label) label.textContent = 'Try again';
+            if (skeleton) skeleton.hidden = true;
+            if (feedback) feedback.textContent = 'Could not load more songs.';
+        });
+}
+
+(function () {
+var page = new AbortController();
+window.addEventListener('vibebox:dispose-page', function () {
+    var listing = document.getElementById('song-listing');
+    if (listing && listing.vibeboxRequest) listing.vibeboxRequest.abort();
+    page.abort();
+}, { once: true, signal: page.signal });
 document.addEventListener('click', function(e) {
+    if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    var loadMoreButton = e.target.closest('[data-load-more-songs]');
+    if (loadMoreButton) {
+        e.preventDefault();
+        loadMoreSongs(loadMoreButton);
+        return;
+    }
+
     var link = e.target.closest('#song-listing a[href]:not(.song-dl-btn), .mood-bar a[href]');
     if (!link) return;
     var href = link.getAttribute('href');
@@ -428,74 +600,39 @@ document.addEventListener('click', function(e) {
     if (href.indexOf('/songs/download') !== -1) return;
     e.preventDefault();
     var url = href.indexOf('?') === 0 ? window.location.pathname + href : href;
-    fetchSongListing(url);
-    history.pushState(null, '', url);
-});
-
-window.addEventListener('popstate', function() {
-    fetchSongListing(window.location.href);
-});
+    fetchSongListing(url, { scrollToResults: true }).then(function(loaded) {
+        if (loaded) history.pushState(null, '', url);
+    });
+}, { signal: page.signal });
+})();
 </script>
+<?php if (!empty($sharedSongId)): ?>
 <script>
-function playAllVisible() {
-    var rows = document.querySelectorAll('.song-row[data-song-id]');
-    if (rows.length === 0) return;
-    var first = rows[0].querySelector('.play-btn');
-    if (!first) return;
-    first.click();
-    for (var i = 1; i < rows.length; i++) {
-        var btn = rows[i].querySelector('.play-btn');
-        if (btn && window.VibeboxPlayer) {
-            var row = rows[i];
-            window.VibeboxPlayer.addToQueue({
-                id: row.getAttribute('data-song-id'),
-                src: btn.getAttribute('data-src'),
-                cover: btn.getAttribute('data-cover') || '',
-                title: (row.querySelector('.song-title') || {}).textContent || '',
-                artist: (row.querySelector('.song-artist') || {}).textContent || '',
-                initials: (row.querySelector('.song-art') || {}).textContent || '?',
-                rowEl: row,
-            });
-        }
-    }
-}
-
-function shuffleAllVisible() {
-    var rows = Array.from(document.querySelectorAll('.song-row[data-song-id]'));
-    if (rows.length === 0) return;
-    for (var i = rows.length - 1; i > 0; i--) {
-        var j = Math.floor(Math.random() * (i + 1));
-        var tmp = rows[i]; rows[i] = rows[j]; rows[j] = tmp;
-    }
-    var firstBtn = rows[0].querySelector('.play-btn');
-    if (!firstBtn) return;
-    firstBtn.click();
-    for (var k = 1; k < rows.length; k++) {
-        var btn = rows[k].querySelector('.play-btn');
-        if (btn && window.VibeboxPlayer) {
-            var row = rows[k];
-            window.VibeboxPlayer.addToQueue({
-                id: row.getAttribute('data-song-id'),
-                src: btn.getAttribute('data-src'),
-                cover: btn.getAttribute('data-cover') || '',
-                title: (row.querySelector('.song-title') || {}).textContent || '',
-                artist: (row.querySelector('.song-artist') || {}).textContent || '',
-                initials: (row.querySelector('.song-art') || {}).textContent || '?',
-                rowEl: row,
-            });
-        }
-    }
-}
+(function focusSharedSong() {
+    var row = document.querySelector('.song-row[data-song-id="<?= (int) $sharedSongId ?>"]');
+    if (!row) return;
+    row.classList.add('share-target');
+    row.setAttribute('tabindex', '-1');
+    requestAnimationFrame(function () {
+        row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        row.focus({ preventScroll: true });
+    });
+})();
 </script>
+<?php endif; ?>
 
 <script>
+(function () {
+var keyboard = new AbortController();
+window.addEventListener('vibebox:dispose-page', function () { keyboard.abort(); }, { once: true });
 document.addEventListener('keydown', function(e) {
     if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) {
         e.preventDefault();
         var input = document.querySelector('.search-input');
         if (input) input.focus();
     }
-});
+}, { signal: keyboard.signal });
+})();
 
 function copyShareLink(id, e) {
     if (e) e.stopPropagation();
@@ -509,6 +646,15 @@ function copyShareLink(id, e) {
         btn.textContent = '✓';
         btn.style.color = '#22c55e';
         setTimeout(function() { btn.textContent = orig; btn.style.color = ''; }, 1500);
+    }
+}
+
+function addToQueue(id, src, cover, title, artist, initials, row) {
+    if (window.VibeboxPlayer) {
+        window.VibeboxPlayer.addToQueue({
+            id: id, src: src, cover: cover || '', title: title,
+            artist: artist, initials: initials, rowEl: row
+        });
     }
 }
 

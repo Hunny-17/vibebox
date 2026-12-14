@@ -1,5 +1,11 @@
 <?php
 
+// ========================================
+// Router - Dinh tuyen URL -> Controller
+// Phan tich URL, goi Middleware, tao Controller, chay Action
+// Ho tro GET va POST, middleware chaining
+// ========================================
+
 class Router
 {
     private PDO $db;
@@ -31,17 +37,21 @@ class Router
         ];
     }
 
+    // Dieu phoi request: tim route khop -> chay middleware -> tao controller -> goi action
     public function dispatch(string $uri, string $httpMethod): void
     {
         $uri = '/' . trim(parse_url($uri, PHP_URL_PATH) ?? '', '/');
         if ($uri !== '/') {
             $uri = rtrim($uri, '/');
         }
+        $pathMethods = [];
 
         foreach ($this->routes as $route) {
-            if ($route['method'] !== $httpMethod || $route['path'] !== $uri) {
+            if ($route['path'] !== $uri) {
                 continue;
             }
+            $pathMethods[] = $route['method'];
+            if ($route['method'] !== $httpMethod) continue;
 
             try {
                 foreach ($route['middleware'] as $middleware) {
@@ -67,6 +77,19 @@ class Router
             } catch (Throwable $e) {
                 ErrorHandler::handleException($e);
             }
+            return;
+        }
+
+        if (str_starts_with($uri, '/api/')) {
+            $status = $pathMethods ? 405 : 404;
+            http_response_code($status);
+            header('Content-Type: application/json; charset=UTF-8');
+            header('Cache-Control: no-store');
+            if ($pathMethods) header('Allow: ' . implode(', ', array_unique($pathMethods)));
+            echo json_encode(['error' => [
+                'code' => $pathMethods ? 'method_not_allowed' : 'route_not_found',
+                'message' => $pathMethods ? 'This method is not allowed for the endpoint.' : 'API endpoint not found.',
+            ]], JSON_UNESCAPED_SLASHES);
             return;
         }
 

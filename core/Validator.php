@@ -2,8 +2,18 @@
 
 class Validator
 {
+    public static function duration(int $seconds): string
+    {
+        $seconds = max(0, $seconds);
+        if ($seconds >= 3600) return sprintf('%d:%02d:%02d', intdiv($seconds, 3600), intdiv($seconds, 60) % 60, $seconds % 60);
+        return sprintf('%02d:%02d', intdiv($seconds, 60), $seconds % 60);
+    }
+
     public static function password(string $pw): ?string
     {
+        if (strlen($pw) > MAX_PASSWORD_LENGTH || str_contains($pw, "\0")) {
+            return 'Password exceeds the supported length or contains an unsupported character.';
+        }
         if (strlen($pw) < MIN_PASSWORD_LENGTH) {
             return 'Password must be at least ' . MIN_PASSWORD_LENGTH . ' characters.';
         }

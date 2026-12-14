@@ -19,18 +19,20 @@ class RateLimiter
         return $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
     }
 
-    public static function isLimited(string $action, int $maxAttempts, int $windowSeconds): bool
+    public static function isLimited(string $action, int $maxAttempts, int $windowSeconds, string $context = ''): bool
     {
         self::init();
-        $key = $action . '_' . self::ip();
+        $key = $action . '_' . self::ip() . '_' . hash('sha256', strtolower(trim($context)));
         $file = self::$dir . md5($key) . '.json';
         $now = time();
 
         // Open file with exclusive lock to prevent race conditions
-        $fp = fopen($file, 'c+');
+        $fp = @fopen($file, 'c+');
         if (!$fp) {
-            // Fallback: if file cannot be opened, allow the request through
-            return false;
+            if (class_exists('ErrorHandler')) {
+                ErrorHandler::log('SECURITY', 'Rate limiter storage unavailable', ['action' => $action]);
+            }
+            return true;
         }
 
         flock($fp, LOCK_EX);
@@ -71,15 +73,15 @@ class RateLimiter
         return $limited;
     }
 
-    public static function check(string $action, int $maxAttempts, int $windowSeconds): bool
+    public static function check(string $action, int $maxAttempts, int $windowSeconds, string $context = ''): bool
     {
-        return !self::isLimited($action, $maxAttempts, $windowSeconds);
+        return !self::isLimited($action, $maxAttempts, $windowSeconds, $context);
     }
 
-    public static function reset(string $action): void
+    public static function reset(string $action, string $context = ''): void
     {
         self::init();
-        $key = $action . '_' . self::ip();
+        $key = $action . '_' . self::ip() . '_' . hash('sha256', strtolower(trim($context)));
         $file = self::$dir . md5($key) . '.json';
         if (file_exists($file)) @unlink($file);
     }

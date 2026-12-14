@@ -19,6 +19,7 @@ class Mailer
             $mail->Password   = SMTP_PASS;
             $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
             $mail->Port       = SMTP_PORT;
+            $mail->Timeout    = 15;
 
             $mail->setFrom(SMTP_FROM, SMTP_FROM_NAME);
             $mail->addAddress($email);
@@ -30,6 +31,9 @@ class Mailer
                            . '<p><a href="' . BASE_URL . '/reset-password?token=' . urlencode($token) . '">Reset Password</a></p>'
                            . '<p>This link expires in 1 hour.</p>'
                            . '<p>If you did not request this, ignore this email.</p>';
+            $mail->AltBody = 'Reset your Vibebox password: ' . BASE_URL
+                           . '/reset-password?token=' . urlencode($token)
+                           . ' (expires in 1 hour)';
 
             $mail->send();
             return true;
@@ -50,6 +54,7 @@ class Mailer
             $mail->Password   = SMTP_PASS;
             $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
             $mail->Port       = SMTP_PORT;
+            $mail->Timeout    = 15;
 
             $mail->setFrom(SMTP_FROM, SMTP_FROM_NAME);
             $mail->addAddress($email);
@@ -61,6 +66,9 @@ class Mailer
                            . '<p><a href="' . BASE_URL . '/verify-email?token=' . urlencode($token) . '">Verify Email</a></p>'
                            . '<p>This link expires in 24 hours.</p>'
                            . '<p>If you did not create an account, ignore this email.</p>';
+            $mail->AltBody = 'Verify your Vibebox email: ' . BASE_URL
+                           . '/verify-email?token=' . urlencode($token)
+                           . ' (expires in 24 hours)';
 
             $mail->send();
             return true;

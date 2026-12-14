@@ -12,6 +12,9 @@
                 <a href="<?= BASE_URL ?>/songs/upload">Upload</a>
             <?php endif; ?>
             <a href="<?= BASE_URL ?>/playlists">Playlists</a>
-            <a href="<?= BASE_URL ?>/logout">Logout</a>
+            <form method="POST" action="<?= BASE_PATH ?>/logout" style="display:inline">
+                <input type="hidden" name="_token" value="<?= $_csrf_token ?>">
+                <button type="submit" class="sidebar-logout">Logout</button>
+            </form>
         </div>
     </nav>

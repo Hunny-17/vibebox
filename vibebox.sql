@@ -1,21 +1,29 @@
--- Vibebox Database Schema
--- Run this file to set up the database from scratch
-
-CREATE DATABASE IF NOT EXISTS vibebox DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE vibebox;
-
 CREATE TABLE IF NOT EXISTS users (
     id INT AUTO_INCREMENT PRIMARY KEY,
     username VARCHAR(255) NOT NULL UNIQUE,
     email VARCHAR(255) NOT NULL UNIQUE,
+    avatar VARCHAR(255) DEFAULT NULL,
     password VARCHAR(255) NOT NULL,
+    password_changed_at DATETIME DEFAULT NULL,
     role VARCHAR(20) NOT NULL DEFAULT 'user',
     is_banned TINYINT(1) NOT NULL DEFAULT 0,
     remember_token VARCHAR(128) DEFAULT NULL,
     session_version INT NOT NULL DEFAULT 1,
     email_verified TINYINT(1) NOT NULL DEFAULT 0,
     verification_token VARCHAR(128) DEFAULT NULL,
-    created_at DATETIME NOT NULL
+    verification_expires_at DATETIME DEFAULT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Create albums before songs to satisfy foreign key
+CREATE TABLE IF NOT EXISTS albums (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(255) NOT NULL,
+    artist VARCHAR(255) NOT NULL,
+    cover_path VARCHAR(255) DEFAULT NULL,
+    year INT DEFAULT NULL,
+    genre VARCHAR(50) DEFAULT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS songs (
@@ -29,9 +37,10 @@ CREATE TABLE IF NOT EXISTS songs (
     album_id INT DEFAULT NULL,
     cover_path VARCHAR(255) DEFAULT NULL,
     duration INT NOT NULL DEFAULT 0,
+    lyrics TEXT DEFAULT NULL,
     play_count INT NOT NULL DEFAULT 0,
     FOREIGN KEY (album_id) REFERENCES albums(id) ON DELETE SET NULL,
-    created_at DATETIME NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (uploaded_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -39,7 +48,7 @@ CREATE TABLE IF NOT EXISTS favorites (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL,
     song_id INT NOT NULL,
-    created_at DATETIME NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (song_id) REFERENCES songs(id) ON DELETE CASCADE,
     UNIQUE KEY unique_favorite (user_id, song_id)
@@ -49,14 +58,16 @@ CREATE TABLE IF NOT EXISTS playlists (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL,
     name VARCHAR(255) NOT NULL,
-    created_at DATETIME NOT NULL,
+    cover_path VARCHAR(255) DEFAULT NULL,
+    is_public TINYINT(1) NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS playlist_songs (
     playlist_id INT NOT NULL,
     song_id INT NOT NULL,
-    added_at DATETIME NOT NULL,
+    added_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     sort_order INT NOT NULL DEFAULT 0,
     FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON DELETE CASCADE,
     FOREIGN KEY (song_id) REFERENCES songs(id) ON DELETE CASCADE,
@@ -67,25 +78,44 @@ CREATE TABLE IF NOT EXISTS listen_history (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL,
     song_id INT NOT NULL,
-    listened_at DATETIME NOT NULL,
+    listened_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (song_id) REFERENCES songs(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE IF NOT EXISTS albums (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    title VARCHAR(255) NOT NULL,
-    artist VARCHAR(255) NOT NULL,
-    cover_path VARCHAR(255) DEFAULT NULL,
-    year INT DEFAULT NULL,
-    genre VARCHAR(50) DEFAULT NULL,
-    created_at DATETIME NOT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
 CREATE TABLE IF NOT EXISTS password_resets (
+    id INT AUTO_INCREMENT PRIMARY KEY,
     email VARCHAR(255) NOT NULL,
     token VARCHAR(128) NOT NULL,
     expires_at DATETIME NOT NULL,
     INDEX idx_email (email),
     INDEX idx_token (token)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS api_tokens (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    token_hash CHAR(64) NOT NULL UNIQUE,
+    device_name VARCHAR(100) NOT NULL,
+    session_version INT NOT NULL DEFAULT 1,
+    last_used_at DATETIME DEFAULT NULL,
+    expires_at DATETIME NOT NULL,
+    revoked_at DATETIME DEFAULT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_api_tokens_user (user_id, created_at),
+    INDEX idx_api_tokens_expiry (expires_at),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS api_listen_tickets (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    song_id INT NOT NULL,
+    ticket_hash CHAR(64) NOT NULL UNIQUE,
+    threshold_seconds SMALLINT UNSIGNED NOT NULL,
+    started_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at DATETIME NOT NULL,
+    INDEX idx_api_listen_user (user_id, expires_at),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (song_id) REFERENCES songs(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

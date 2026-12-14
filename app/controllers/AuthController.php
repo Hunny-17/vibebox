@@ -1,5 +1,11 @@
 <?php
 
+// ========================================
+// AuthController - Xu ly xac thuc nguoi dung
+// Chuc nang: dang ky, dang nhap, dang xuat,
+// xac thuc email (PHPMailer), quen mat khau, rate limiting
+// ========================================
+
 require_once __DIR__ . '/../../core/Controller.php';
 require_once __DIR__ . '/../../core/RateLimiter.php';
 require_once __DIR__ . '/../../core/Mailer.php';
@@ -11,18 +17,22 @@ class AuthController extends Controller
 {
     public function loginForm(): void
     {
+        $oldEmail = $_SESSION['_auth_old_email'] ?? '';
+        unset($_SESSION['_auth_old_email']);
         $this->view('auth/login', [
             'title' => 'Login',
+            'oldEmail' => $oldEmail,
         ]);
     }
 
     public function login(): void
     {
         $this->validateCsrf();
-        RateLimiter::check('login', 5, 300) || $this->fail('Too many login attempts. Please try again later.');
         $email    = trim($_POST['email'] ?? '');
         $password = $_POST['password'] ?? '';
         $remember = !empty($_POST['remember']);
+        $_SESSION['_auth_old_email'] = $email;
+        RateLimiter::check('login', 5, 300, strtolower($email)) || $this->fail('Too many login attempts. Please try again later.');
 
         if ($email === '' || $password === '') {
             Flash::error('Email and password are required.');
@@ -54,31 +64,44 @@ class AuthController extends Controller
         }
 
         Middleware::createSession($user);
+        RateLimiter::reset('login', strtolower($email));
+        unset($_SESSION['_auth_old_email']);
 
         if ($remember) {
             $token = bin2hex(random_bytes(32));
             $userModel->updateRememberToken($user['id'], hash('sha256', $token));
-            setcookie('remember_token', $token, time() + 86400 * 30, '/', '', false, true);
+            $isSecure = Security::isSecureRequest();
+            setcookie('remember_token', $token, [
+                'expires'  => time() + 86400 * 30,
+                'path'     => '/',
+                'secure'   => $isSecure,
+                'httponly' => true,
+                'samesite' => 'Lax',
+            ]);
         }
 
-        $this->redirect('/songs');
+        $this->redirect('/home');
     }
 
     public function registerForm(): void
     {
+        $oldInput = $_SESSION['_auth_old_register'] ?? [];
+        unset($_SESSION['_auth_old_register']);
         $this->view('auth/register', [
             'title' => 'Register',
+            'oldInput' => is_array($oldInput) ? $oldInput : [],
         ]);
     }
 
     public function register(): void
     {
         $this->validateCsrf();
-        RateLimiter::check('register', 3, 600) || $this->fail('Too many registration attempts. Please try again later.');
         $username = trim($_POST['username'] ?? '');
         $email    = trim($_POST['email'] ?? '');
         $password = $_POST['password'] ?? '';
         $confirm  = $_POST['password_confirm'] ?? '';
+        $_SESSION['_auth_old_register'] = ['username' => $username, 'email' => $email];
+        RateLimiter::check('register_v2', 5, 300, strtolower($email)) || $this->fail('Too many registration attempts. Please wait 5 minutes and try again.');
 
         if ($username === '' || $email === '' || $password === '') {
             Flash::error('All fields are required.');
@@ -101,16 +124,6 @@ class AuthController extends Controller
 
         $userModel = new User($this->db);
 
-        if ($userModel->findByEmail($email)) {
-            Flash::error('Email is already registered.');
-            $this->redirect('/register');
-        }
-
-        if ($userModel->findByUsername($username)) {
-            Flash::error('Username is already taken.');
-            $this->redirect('/register');
-        }
-
         $token = bin2hex(random_bytes(32));
 
         try {
@@ -120,21 +133,23 @@ class AuthController extends Controller
                 'password'           => password_hash($password, PASSWORD_DEFAULT),
                 'role'               => 'user',
                 'email_verified'     => 0,
-                'verification_token' => $token,
+                'verification_token' => hash('sha256', $token),
+                'verification_expires_at' => date('Y-m-d H:i:s', time() + 86400),
             ]);
 
-            $sent = Mailer::sendVerificationEmail($email, $token);
-
-            if (!$sent) {
-                ErrorHandler::log('AUTH', 'Failed to send verification email to ' . $email);
+            if (!Mailer::sendVerificationEmail($email, $token)) {
+                ErrorHandler::log('AUTH', 'Verification email delivery failed during registration.');
             }
         } catch (PDOException $e) {
-            ErrorHandler::log('AUTH', 'Register failed: ' . $e->getMessage());
-            Flash::error('Registration failed. Please try again.');
-            $this->redirect('/register');
+            if (($e->errorInfo[1] ?? null) !== 1062) {
+                ErrorHandler::log('AUTH', 'Registration could not be stored.');
+                Flash::error('Registration failed. Please try again.');
+                $this->redirect('/register');
+            }
         }
 
-        Flash::success('Registration successful! Please check your email to verify your account.');
+        unset($_SESSION['_auth_old_register']);
+        Flash::success('If registration is available, a verification link will be sent. Check your inbox or try signing in.');
         $this->redirect('/login');
     }
 
@@ -160,7 +175,10 @@ class AuthController extends Controller
             $this->redirect('/login');
         }
 
-        $userModel->verifyEmail($user['id']);
+        if (!$userModel->verifyEmail((int) $user['id'], $token)) {
+            Flash::error('Invalid or expired verification link.');
+            $this->redirect('/login');
+        }
         Flash::success('Email verified successfully! You can now login.');
         $this->redirect('/login');
     }
@@ -168,9 +186,8 @@ class AuthController extends Controller
     public function resendVerification(): void
     {
         $this->validateCsrf();
-        RateLimiter::check('resend_verification', 2, 300) || $this->fail('Too many requests. Please try again later.');
-
         $email = trim($_POST['email'] ?? '');
+        RateLimiter::check('resend_verification_v2', 3, 300, strtolower($email)) || $this->fail('Too many requests. Please wait 5 minutes and try again.');
 
         if ($email === '') {
             Flash::error('Email is required.');
@@ -180,32 +197,26 @@ class AuthController extends Controller
         $userModel = new User($this->db);
         $user = $userModel->findByEmail($email);
 
-        if (!$user) {
-            Flash::success('If the email exists, a verification link has been sent.');
-            $this->redirect('/login');
+        if ($user && empty($user['email_verified'])) {
+            $token = bin2hex(random_bytes(32));
+            if ($userModel->setVerificationToken((int) $user['id'], $token, $email) && !Mailer::sendVerificationEmail($email, $token)) {
+                ErrorHandler::log('AUTH', 'Verification email delivery failed during resend.');
+            }
         }
 
-        if ((int) $user['email_verified'] === 1) {
-            Flash::success('Email is already verified. You can login.');
-            $this->redirect('/login');
-        }
-
-        $token = bin2hex(random_bytes(32));
-        $userModel->setVerificationToken((int) $user['id'], $token);
-        Mailer::sendVerificationEmail($email, $token);
-
-        Flash::success('A new verification link has been sent to your email.');
+        Flash::success('If this account needs verification, a link will be sent.');
         $this->redirect('/login');
     }
 
     public function logout(): void
     {
+        $this->validateCsrf();
         $userId = $_SESSION['user_id'] ?? null;
         if ($userId) {
             $userModel = new User($this->db);
             $userModel->updateRememberToken($userId, null);
         }
         Middleware::destroySession();
-        $this->redirect('/login');
+        $this->redirect('/login?logged_out=1');
     }
 }

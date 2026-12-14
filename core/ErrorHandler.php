@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/Flash.php';
+
 class ErrorHandler
 {
     private static string $logDir = '';
@@ -79,6 +81,15 @@ class ErrorHandler
         }
 
         $message = 'Something went wrong. Please try again later.';
+        $requestPath = parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH) ?: '';
+        if (str_contains($requestPath, '/api/')) {
+            if (!headers_sent()) {
+                header('Content-Type: application/json; charset=UTF-8');
+                header('Cache-Control: no-store');
+            }
+            echo json_encode(['error' => ['code' => 'server_error', 'message' => $message]], JSON_UNESCAPED_SLASHES);
+            exit;
+        }
 
         if (!empty($_SESSION)) {
             Flash::error($message);

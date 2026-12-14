@@ -1,0 +1,19 @@
+.vibe-shelf h3 { font-size: 1.1rem; margin: 14px 0 5px; overflow-wrap: anywhere; }
+.vibe-shelf .home-shelf { margin-bottom: 16px; }
+.vibe-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 5px 0 9px; }
+.vibe-actions button,.vibe-hidden button {
+    min-height: 38px; max-width: 100%; padding: 5px 9px; font-size: .8125rem;
+    border: 1px solid var(--border); border-radius: 6px; color: var(--text); background: var(--bg-card);
+}
+.vibe-card .home-card-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.vibe-card .home-card-copy .vibe-reason { white-space: normal; overflow-wrap: anywhere; }
+.vibe-feedback { padding: 0 8px 7px; font-size: .8125rem; }
+.vibe-status { color: var(--text-muted); margin: 5px 0; font-size: .875rem; }
+.vibe-status:empty { margin: 0; }
+.vibe-hidden { padding-inline-start: 18px; }
+.vibe-hidden li { padding: 4px 0; overflow-wrap: anywhere; }
+.vibe-hidden button { margin-inline-start: 6px; }
+.vibe-preferences h1 { overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) {
+    .vibe-panel *, .vibe-preferences * { animation: none; transition: none; }
+}

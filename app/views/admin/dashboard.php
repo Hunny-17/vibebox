@@ -2,223 +2,200 @@
 <body>
 <div class="app-layout">
     <?php $adminActive = 'dashboard'; require __DIR__ . '/../partials/admin_sidebar.php'; ?>
-    <main class="main-content">
-        <div id="toast-container">
+    <main class="main-content admin-page admin-dashboard">
+        <div id="toast-container" aria-live="polite">
             <?php foreach ($flashMessages as $msg): ?>
                 <div class="toast-msg toast-<?= $msg['type'] ?>"><?= htmlspecialchars($msg['message']) ?></div>
             <?php endforeach; ?>
         </div>
-        <h1 class="mb-4">Admin Dashboard</h1>
 
-        <div class="row g-3 mb-4">
-            <div class="col-md-3">
-                <div class="card text-center h-100">
-                    <div class="card-body">
-                        <div class="fs-1 mb-1">👥</div>
-                        <div class="fs-3 fw-bold" style="color:#8b5cf6"><?= $totalUsers ?></div>
-                        <div style="font-size:0.9rem;color:var(--text)">Total Users</div>
-                    </div>
+        <header class="admin-page-header">
+            <div>
+                <h1 class="admin-page-title">Admin dashboard</h1>
+                <p>Monitor the library, members, and system operations.</p>
+            </div>
+            <div class="admin-header-actions">
+                <span class="admin-system-state <?= $maintenance ? 'is-warning' : 'is-healthy' ?>">
+                    <span aria-hidden="true"></span><?= $maintenance ? 'Maintenance active' : 'System online' ?>
+                </span>
+                <a href="<?= BASE_URL ?>/songs/upload" class="btn btn-primary">Upload songs</a>
+            </div>
+        </header>
+
+        <section class="admin-attention" aria-labelledby="attention-title">
+            <div class="admin-section-heading">
+                <div>
+                    <h2 id="attention-title">Needs attention</h2>
+                    <p>Items that may require an administrator.</p>
                 </div>
             </div>
-            <div class="col-md-3">
-                <div class="card text-center h-100">
-                    <div class="card-body">
-                        <div class="fs-1 mb-1">🎵</div>
-                        <div class="fs-3 fw-bold" style="color:#8b5cf6"><?= $totalSongs ?></div>
-                        <div style="font-size:0.9rem;color:var(--text)">Total Songs</div>
-                    </div>
+            <div class="admin-attention-list">
+                <a href="<?= BASE_URL ?>/admin/songs?status=missing_info" class="admin-attention-item <?= $songsNeedAttention > 0 ? 'has-warning' : '' ?>">
+                    <span class="admin-attention-icon" aria-hidden="true">!</span>
+                    <span><strong><?= (int) $songsNeedAttention ?> songs</strong><small>Missing album, cover, or core metadata</small></span>
+                    <span aria-hidden="true">&rarr;</span>
+                </a>
+                <a href="<?= BASE_URL ?>/admin/users" class="admin-attention-item <?= $bannedUsers > 0 ? 'has-warning' : '' ?>">
+                    <span class="admin-attention-icon" aria-hidden="true">!</span>
+                    <span><strong><?= (int) $bannedUsers ?> suspended users</strong><small>Review account access and status</small></span>
+                    <span aria-hidden="true">&rarr;</span>
+                </a>
+                <a href="<?= BASE_URL ?>/admin/logs" class="admin-attention-item <?= $logCount > 0 ? 'has-warning' : '' ?>">
+                    <span class="admin-attention-icon" aria-hidden="true">!</span>
+                    <span><strong><?= (int) $logCount ?> log files</strong><small>Inspect recent application events</small></span>
+                    <span aria-hidden="true">&rarr;</span>
+                </a>
+            </div>
+        </section>
+
+        <section class="admin-metrics" aria-label="Library overview">
+            <?php
+            $metrics = [
+                ['value' => $totalUsers, 'label' => 'Users'],
+                ['value' => $totalSongs, 'label' => 'Songs'],
+                ['value' => $totalAlbums, 'label' => 'Albums'],
+                ['value' => $totalPlaylists, 'label' => 'Playlists'],
+                ['value' => $totalListens, 'label' => 'Listens'],
+            ];
+            foreach ($metrics as $metric):
+            ?>
+                <div class="admin-metric">
+                    <strong><?= number_format((int) $metric['value']) ?></strong>
+                    <span><?= htmlspecialchars($metric['label']) ?></span>
+                </div>
+            <?php endforeach; ?>
+        </section>
+
+        <?php
+        $pulseMax = max(1, ...array_map(static fn ($day) => (int) $day['listens'], $listeningPulse));
+        $trendClass = $listenDeltaPercent > 0 ? 'is-up' : ($listenDeltaPercent < 0 ? 'is-down' : 'is-flat');
+        $trendLabel = $listenDeltaPercent > 0
+            ? '+' . $listenDeltaPercent . '% vs previous week'
+            : ($listenDeltaPercent < 0 ? $listenDeltaPercent . '% vs previous week' : 'No change from previous week');
+        ?>
+        <section class="admin-listening-pulse" aria-labelledby="listening-pulse-title">
+            <div class="admin-pulse-chart-panel">
+                <div class="admin-section-heading">
+                    <div><h2 id="listening-pulse-title">Listening pulse</h2><p>Daily activity over the last seven days.</p></div>
+                    <span class="admin-trend <?= $trendClass ?>"><?= htmlspecialchars($trendLabel) ?></span>
+                </div>
+                <div class="admin-pulse-summary"><strong><?= number_format((int) $currentWeekListens) ?></strong><span>listens this week</span></div>
+                <div class="admin-pulse-bars" role="img" aria-label="Daily listening activity for the last seven days">
+                    <?php foreach ($listeningPulse as $day): ?>
+                        <?php $barHeight = max(5, (int) round(((int) $day['listens'] / $pulseMax) * 100)); ?>
+                        <div class="admin-pulse-day" title="<?= htmlspecialchars($day['date']) ?>: <?= (int) $day['listens'] ?> listens">
+                            <div class="admin-pulse-bar"><span style="--pulse-height: <?= $barHeight ?>%"></span></div>
+                            <strong><?= (int) $day['listens'] ?></strong>
+                            <small><?= htmlspecialchars($day['label']) ?></small>
+                        </div>
+                    <?php endforeach; ?>
                 </div>
             </div>
-            <div class="col-md-3">
-                <div class="card text-center h-100">
-                    <div class="card-body">
-                        <div class="fs-1 mb-1">📋</div>
-                        <div class="fs-3 fw-bold" style="color:#8b5cf6"><?= $totalPlaylists ?></div>
-                        <div style="font-size:0.9rem;color:var(--text)">Total Playlists</div>
+
+            <div class="admin-trending-panel">
+                <div class="admin-section-heading"><div><h2>Trending now</h2><p>Most active song this week.</p></div></div>
+                <?php if (!empty($trendingSong)): ?>
+                    <?php
+                    $trendingHasCover = !empty($trendingSong['cover_path']);
+                    $trendingInitials = strtoupper(mb_substr($trendingSong['title'], 0, 1, 'UTF-8') . mb_substr($trendingSong['artist'], 0, 1, 'UTF-8'));
+                    $trendingStyle = $trendingHasCover ? 'background-image:url(' . COVER_URL . htmlspecialchars($trendingSong['cover_path']) . ')' : '';
+                    ?>
+                    <div class="admin-trending-song">
+                        <span class="admin-trending-cover <?= $trendingHasCover ? 'has-cover' : '' ?>" style="<?= $trendingStyle ?>"><?= !$trendingHasCover ? htmlspecialchars($trendingInitials) : '' ?></span>
+                        <div class="admin-trending-copy">
+                            <strong><?= htmlspecialchars($trendingSong['title']) ?></strong>
+                            <span><?= htmlspecialchars($trendingSong['artist']) ?></span>
+                            <small><?= (int) $trendingSong['weekly_listens'] ?> weekly listens &middot; <?= (int) $trendingSong['play_count'] ?> total plays</small>
+                        </div>
+                        <a href="<?= BASE_URL ?>/admin/songs/edit?id=<?= (int) $trendingSong['id'] ?>" class="btn btn-outline-primary btn-sm">Edit</a>
                     </div>
-                </div>
+                <?php else: ?>
+                    <div class="admin-empty-state">Listening activity will appear after members start playing songs.</div>
+                <?php endif; ?>
             </div>
-            <div class="col-md-3">
-                <div class="card text-center h-100">
-                    <div class="card-body">
-                        <div class="fs-1 mb-1">▶️</div>
-                        <div class="fs-3 fw-bold" style="color:#8b5cf6"><?= $totalListens ?></div>
-                        <div style="font-size:0.9rem;color:var(--text)">Total Listens</div>
+        </section>
+
+        <section class="admin-quick-actions" aria-labelledby="quick-actions-title">
+            <div class="admin-section-heading">
+                <div><h2 id="quick-actions-title">Quick actions</h2><p>Common catalog and account tasks.</p></div>
+            </div>
+            <div class="admin-action-list">
+                <a href="<?= BASE_URL ?>/songs/upload" class="admin-action-link"><strong>Upload songs</strong><span>Add one song or prepare a batch</span></a>
+                <a href="<?= BASE_URL ?>/admin/albums/create" class="admin-action-link"><strong>Create album</strong><span>Prepare artwork and album metadata</span></a>
+                <a href="<?= BASE_URL ?>/admin/songs" class="admin-action-link"><strong>Manage catalog</strong><span>Edit songs and resolve missing metadata</span></a>
+                <a href="<?= BASE_URL ?>/admin/users" class="admin-action-link"><strong>Review users</strong><span>Inspect roles and account status</span></a>
+            </div>
+        </section>
+
+        <div class="admin-dashboard-grid">
+            <section class="admin-dashboard-section" aria-labelledby="recent-songs-title">
+                <div class="admin-section-heading">
+                    <div><h2 id="recent-songs-title">Recent songs</h2><p>Latest additions to the catalog.</p></div>
+                    <a href="<?= BASE_URL ?>/admin/songs">View all</a>
+                </div>
+                <?php if (empty($recentSongs)): ?>
+                    <div class="admin-empty-state">No songs have been added yet.</div>
+                <?php else: ?>
+                    <div class="admin-activity-list">
+                        <?php foreach ($recentSongs as $song): ?>
+                            <?php
+                            $recentHasCover = !empty($song['cover_path']);
+                            $recentInitials = strtoupper(mb_substr($song['title'], 0, 1, 'UTF-8') . mb_substr($song['artist'], 0, 1, 'UTF-8'));
+                            $recentCoverStyle = $recentHasCover ? 'background-image:url(' . COVER_URL . htmlspecialchars($song['cover_path']) . ')' : '';
+                            ?>
+                            <div class="admin-activity-item admin-song-activity">
+                                <span class="admin-activity-mark admin-activity-cover <?= $recentHasCover ? 'has-cover' : '' ?>" style="<?= $recentCoverStyle ?>"><?= !$recentHasCover ? htmlspecialchars($recentInitials) : '' ?></span>
+                                <span><strong><?= htmlspecialchars($song['title']) ?></strong><small><?= htmlspecialchars($song['artist']) ?> &middot; <?= htmlspecialchars($song['uploader'] ?? 'N/A') ?></small></span>
+                                <span class="admin-activity-actions"><?= !empty($song['mood']) ? '<span class="admin-status neutral">' . htmlspecialchars($song['mood']) . '</span>' : '' ?><a href="<?= BASE_URL ?>/admin/songs/edit?id=<?= (int) $song['id'] ?>" aria-label="Edit <?= htmlspecialchars($song['title']) ?>">Edit</a></span>
+                            </div>
+                        <?php endforeach; ?>
                     </div>
+                <?php endif; ?>
+            </section>
+
+            <section class="admin-dashboard-section" aria-labelledby="recent-users-title">
+                <div class="admin-section-heading">
+                    <div><h2 id="recent-users-title">Recent users</h2><p>Newest Vibebox accounts.</p></div>
+                    <a href="<?= BASE_URL ?>/admin/users">View all</a>
                 </div>
-            </div>
-            <div class="col-md-3">
-                <div class="card text-center h-100">
-                    <div class="card-body">
-                        <div class="fs-1 mb-1">💿</div>
-                        <div class="fs-3 fw-bold" style="color:#8b5cf6"><?= $totalAlbums ?></div>
-                        <div style="font-size:0.9rem;color:var(--text)">Total Albums</div>
+                <?php if (empty($recentUsers)): ?>
+                    <div class="admin-empty-state">No users found.</div>
+                <?php else: ?>
+                    <div class="admin-activity-list">
+                        <?php foreach ($recentUsers as $user): ?>
+                            <div class="admin-activity-item">
+                                <span class="admin-activity-mark"><?= htmlspecialchars(strtoupper(mb_substr($user['username'], 0, 1, 'UTF-8'))) ?></span>
+                                <span><strong><?= htmlspecialchars($user['username']) ?></strong><small><?= htmlspecialchars($user['email']) ?></small></span>
+                                <span class="admin-status <?= $user['role'] === 'admin' ? 'info' : 'neutral' ?>"><?= htmlspecialchars($user['role']) ?></span>
+                            </div>
+                        <?php endforeach; ?>
                     </div>
-                </div>
-            </div>
+                <?php endif; ?>
+            </section>
+
+            <section class="admin-dashboard-section" aria-labelledby="weekly-title">
+                <div class="admin-section-heading"><div><h2 id="weekly-title">Weekly top songs</h2><p>Listening activity over the last seven days.</p></div></div>
+                <?php if (empty($weeklyTop)): ?><div class="admin-empty-state">No listening activity recorded this week.</div><?php else: ?><div class="admin-ranked-list">
+                    <?php foreach ($weeklyTop as $index => $song): ?><div><span><?= $index + 1 ?></span><strong><?= htmlspecialchars($song['title']) ?></strong><small><?= htmlspecialchars($song['artist']) ?></small><b><?= (int) $song['weekly_listens'] ?></b></div><?php endforeach; ?>
+                </div><?php endif; ?>
+            </section>
+
+            <section class="admin-dashboard-section" aria-labelledby="users-title">
+                <div class="admin-section-heading"><div><h2 id="users-title">Active listeners</h2><p>Members with the most listening activity.</p></div></div>
+                <?php if (empty($topUsers)): ?><div class="admin-empty-state">No listener activity available yet.</div><?php else: ?><div class="admin-ranked-list">
+                    <?php foreach ($topUsers as $index => $user): ?><div><span><?= $index + 1 ?></span><strong><?= htmlspecialchars($user['username']) ?></strong><small>Listener</small><b><?= (int) $user['listens'] ?></b></div><?php endforeach; ?>
+                </div><?php endif; ?>
+            </section>
         </div>
 
-        <div class="d-flex gap-3 mb-4 flex-wrap">
-            <a href="<?= BASE_URL ?>/admin/songs" class="btn btn-primary">Manage Songs</a>
-            <a href="<?= BASE_URL ?>/admin/users" class="btn btn-primary">Manage Users</a>
-            <?php if ($maintenance): ?>
-                <form method="POST" action="<?= BASE_URL ?>/admin/toggle-maintenance" style="display:inline">
-                    <input type="hidden" name="_token" value="<?= $_SESSION['_csrf_token'] ?? '' ?>">
-                    <button type="submit" class="btn btn-warning">🔧 Disable Maintenance Mode</button>
-                </form>
-            <?php else: ?>
-                <form method="POST" action="<?= BASE_URL ?>/admin/toggle-maintenance" style="display:inline">
-                    <input type="hidden" name="_token" value="<?= $_SESSION['_csrf_token'] ?? '' ?>">
-                    <button type="submit" class="btn btn-outline-warning">🔧 Enable Maintenance Mode</button>
-                </form>
-            <?php endif; ?>
-        </div>
-
-        <!-- Nav tabs -->
-        <ul class="nav nav-tabs mb-4" id="adminTabs" role="tablist" style="border-color:var(--border)">
-            <li class="nav-item" role="presentation">
-                <button class="nav-link active" id="popular-tab" data-bs-toggle="tab" data-bs-target="#popular" type="button" role="tab" style="color:var(--text-muted);background:transparent;border-color:var(--border)">Popular</button>
-            </li>
-            <li class="nav-item" role="presentation">
-                <button class="nav-link" id="recent-tab" data-bs-toggle="tab" data-bs-target="#recent" type="button" role="tab" style="color:var(--text-muted);background:transparent;border-color:var(--border)">Recent</button>
-            </li>
-            <li class="nav-item" role="presentation">
-                <button class="nav-link" id="stats-tab" data-bs-toggle="tab" data-bs-target="#stats" type="button" role="tab" style="color:var(--text-muted);background:transparent;border-color:var(--border)">Stats</button>
-            </li>
-        </ul>
-
-        <div class="tab-content">
-            <div class="tab-pane fade show active" id="popular" role="tabpanel">
-                <div class="row g-4">
-                    <?php if (!empty($mostPlayedSongs)): ?>
-                    <div class="col-md-6">
-                        <h2 class="mb-3">Most Played</h2>
-                        <div class="table-responsive">
-                            <table class="table table-dark table-hover align-middle mb-0">
-                                <thead><tr><th>#</th><th>Title</th><th>Artist</th><th>Plays</th></tr></thead>
-                                <tbody>
-                                    <?php $i=1; foreach ($mostPlayedSongs as $s): ?>
-                                    <tr><td><?= $i++ ?></td><td><?= htmlspecialchars($s['title']) ?></td><td><?= htmlspecialchars($s['artist']) ?></td><td><?= (int) $s['play_count'] ?></td></tr>
-                                    <?php endforeach; ?>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                    <?php endif; ?>
-
-                    <?php if (!empty($topUsers)): ?>
-                    <div class="col-md-6">
-                        <h2 class="mb-3">Most Active Users</h2>
-                        <div class="table-responsive">
-                            <table class="table table-dark table-hover align-middle mb-0">
-                                <thead><tr><th>#</th><th>Username</th><th>Listens</th></tr></thead>
-                                <tbody>
-                                    <?php $i=1; foreach ($topUsers as $u): ?>
-                                    <tr><td><?= $i++ ?></td><td><?= htmlspecialchars($u['username']) ?></td><td><?= (int) $u['listens'] ?></td></tr>
-                                    <?php endforeach; ?>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                    <?php endif; ?>
-
-                    <?php if (!empty($weeklyTop)): ?>
-                    <div class="col-md-6">
-                        <h2 class="mb-3">🔥 Weekly Top Songs</h2>
-                        <div class="table-responsive">
-                            <table class="table table-dark table-hover align-middle mb-0">
-                                <thead><tr><th>#</th><th>Title</th><th>Artist</th><th>Weekly Listens</th></tr></thead>
-                                <tbody>
-                                    <?php $i=1; foreach ($weeklyTop as $s): ?>
-                                    <tr><td><?= $i++ ?></td><td><?= htmlspecialchars($s['title']) ?></td><td><?= htmlspecialchars($s['artist']) ?></td><td><?= (int) $s['weekly_listens'] ?></td></tr>
-                                    <?php endforeach; ?>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                    <?php endif; ?>
-                </div>
+        <section class="admin-registration-strip" aria-labelledby="registration-title">
+            <div class="admin-section-heading"><div><h2 id="registration-title">Registrations</h2><p>New users by month.</p></div></div>
+            <div class="admin-registration-list">
+                <?php foreach (array_reverse($monthlyRegistrations) as $month): ?>
+                    <div><span><?= htmlspecialchars($month['month']) ?></span><strong><?= (int) $month['count'] ?></strong></div>
+                <?php endforeach; ?>
             </div>
-
-            <div class="tab-pane fade" id="recent" role="tabpanel">
-                <div class="row g-4">
-                    <?php if (!empty($recentUsers)): ?>
-                    <div class="col-md-6">
-                        <h2 class="mb-3">Recent Users</h2>
-                        <div class="table-responsive">
-                            <table class="table table-dark table-hover align-middle mb-0">
-                                <thead><tr><th>Username</th><th>Email</th><th>Role</th><th>Joined</th></tr></thead>
-                                <tbody>
-                                    <?php foreach ($recentUsers as $u): ?>
-                                    <tr><td><?= htmlspecialchars($u['username']) ?></td><td><?= htmlspecialchars($u['email']) ?></td><td><span class="badge bg-secondary"><?= htmlspecialchars($u['role']) ?></span></td><td><?= htmlspecialchars($u['created_at']) ?></td></tr>
-                                    <?php endforeach; ?>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                    <?php endif; ?>
-
-                    <?php if (!empty($recentSongs)): ?>
-                    <div class="col-md-6">
-                        <h2 class="mb-3">Recent Songs</h2>
-                        <div class="table-responsive">
-                            <table class="table table-dark table-hover align-middle mb-0">
-                                <thead><tr><th>Title</th><th>Artist</th><th>Mood</th><th>Uploaded by</th></tr></thead>
-                                <tbody>
-                                    <?php foreach ($recentSongs as $s): ?>
-                                    <tr><td><?= htmlspecialchars($s['title']) ?></td><td><?= htmlspecialchars($s['artist']) ?></td><td><?= !empty($s['mood']) ? '<span class="badge bg-secondary">' . htmlspecialchars($s['mood']) . '</span>' : '<span class="text-muted">—</span>' ?></td><td><?= htmlspecialchars($s['uploader'] ?? 'N/A') ?></td></tr>
-                                    <?php endforeach; ?>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                    <?php endif; ?>
-
-                    <?php if (!empty($recentPlayedSystem)): ?>
-                    <div class="col-md-6">
-                        <h2 class="mb-3">⚡ Recently Played</h2>
-                        <div class="table-responsive">
-                            <table class="table table-dark table-hover align-middle mb-0">
-                                <thead><tr><th>Song</th><th>Artist</th><th>User</th><th>When</th></tr></thead>
-                                <tbody>
-                                    <?php foreach ($recentPlayedSystem as $r): ?>
-                                    <tr><td><?= htmlspecialchars($r['title']) ?></td><td><?= htmlspecialchars($r['artist']) ?></td><td><?= htmlspecialchars($r['username']) ?></td><td><?= htmlspecialchars($r['listened_at']) ?></td></tr>
-                                    <?php endforeach; ?>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                    <?php endif; ?>
-                </div>
-            </div>
-
-            <div class="tab-pane fade" id="stats" role="tabpanel">
-                <div class="row g-4">
-                    <?php if (!empty($monthlyRegistrations)): ?>
-                    <div class="col-12">
-                        <h2 class="mb-3">📈 Registrations</h2>
-                        <div class="table-responsive">
-                            <table class="table table-dark table-hover align-middle mb-0" style="max-width:400px">
-                                <thead><tr><th>Month</th><th>New Users</th></tr></thead>
-                                <tbody>
-                                    <?php foreach ($monthlyRegistrations as $m): ?>
-                                    <tr><td><?= htmlspecialchars($m['month']) ?></td><td><?= (int) $m['count'] ?></td></tr>
-                                    <?php endforeach; ?>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                    <?php endif; ?>
-                </div>
-            </div>
-        </div>
-
-        <!-- Active tab styling -->
-        <style>
-        .nav-tabs .nav-link.active { color: var(--accent) !important; background: var(--bg-card) !important; border-color: var(--border) !important; border-bottom-color: transparent !important; }
-        .nav-tabs .nav-link:not(.active):hover { border-color: transparent; color: var(--text) !important; }
-        .nav-tabs { border-bottom-color: var(--border); }
-        </style>
+        </section>
     </main>
 </div>
 <?php require __DIR__ . '/../partials/player_bar.php'; ?>

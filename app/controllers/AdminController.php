@@ -1,5 +1,11 @@
 <?php
 
+// ========================================
+// AdminController - Quan tri he thong
+// Chuc nang: dashboard thong ke, quan ly songs/users/albums,
+// xem log, health check, uploads, maintenance mode
+// ========================================
+
 require_once __DIR__ . '/../../core/Controller.php';
 require_once __DIR__ . '/../../core/Validator.php';
 require_once __DIR__ . '/../models/Song.php';
@@ -16,6 +22,16 @@ class AdminController extends Controller
         $totalListens   = (int) $this->db->query('SELECT COUNT(*) FROM listen_history')->fetchColumn();
         $totalAlbums    = (int) $this->db->query('SELECT COUNT(*) FROM albums')->fetchColumn();
         $maintenance    = file_exists(__DIR__ . '/../../storage/.maintenance');
+        $songsNeedAttention = (int) $this->db->query(
+            "SELECT COUNT(*) FROM songs
+             WHERE COALESCE(TRIM(title), '') = ''
+                OR COALESCE(TRIM(artist), '') = ''
+                OR album_id IS NULL
+                OR COALESCE(cover_path, '') = ''"
+        )->fetchColumn();
+        $bannedUsers = (int) $this->db->query('SELECT COUNT(*) FROM users WHERE is_banned = 1')->fetchColumn();
+        $logDir = __DIR__ . '/../../storage/logs/';
+        $logCount = is_dir($logDir) ? count(glob($logDir . '*.log')) : 0;
 
         $mostPlayed = $this->db->query(
             'SELECT title, artist, play_count FROM songs ORDER BY play_count DESC LIMIT 1'
@@ -36,7 +52,7 @@ class AdminController extends Controller
         )->fetchAll();
 
         $recentSongs = $this->db->query(
-            'SELECT s.title, s.artist, s.mood, COALESCE(u.username, \'N/A\') AS uploader
+            'SELECT s.id, s.title, s.artist, s.mood, s.cover_path, COALESCE(u.username, \'N/A\') AS uploader
              FROM songs s LEFT JOIN users u ON s.uploaded_by = u.id
              ORDER BY s.created_at DESC LIMIT 5'
         )->fetchAll();
@@ -61,6 +77,48 @@ class AdminController extends Controller
              FROM users GROUP BY month ORDER BY month DESC LIMIT 6'
         )->fetchAll();
 
+        $dailyListenRows = $this->db->query(
+            'SELECT DATE(listened_at) AS listen_date, COUNT(*) AS listens
+             FROM listen_history
+             WHERE listened_at >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+             GROUP BY DATE(listened_at)
+             ORDER BY listen_date ASC'
+        )->fetchAll();
+        $dailyListenMap = [];
+        foreach ($dailyListenRows as $row) {
+            $dailyListenMap[$row['listen_date']] = (int) $row['listens'];
+        }
+        $listeningPulse = [];
+        for ($daysAgo = 6; $daysAgo >= 0; $daysAgo--) {
+            $date = (new DateTimeImmutable('today'))->modify('-' . $daysAgo . ' days');
+            $dateKey = $date->format('Y-m-d');
+            $listeningPulse[] = [
+                'date' => $dateKey,
+                'label' => $date->format('D'),
+                'listens' => $dailyListenMap[$dateKey] ?? 0,
+            ];
+        }
+        $currentWeekListens = (int) $this->db->query(
+            'SELECT COUNT(*) FROM listen_history WHERE listened_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)'
+        )->fetchColumn();
+        $previousWeekListens = (int) $this->db->query(
+            'SELECT COUNT(*) FROM listen_history
+             WHERE listened_at >= DATE_SUB(NOW(), INTERVAL 14 DAY)
+               AND listened_at < DATE_SUB(NOW(), INTERVAL 7 DAY)'
+        )->fetchColumn();
+        $listenDeltaPercent = $previousWeekListens > 0
+            ? (int) round((($currentWeekListens - $previousWeekListens) / $previousWeekListens) * 100)
+            : ($currentWeekListens > 0 ? 100 : 0);
+        $trendingSong = $this->db->query(
+            'SELECT s.id, s.title, s.artist, s.cover_path, s.play_count, COUNT(lh.id) AS weekly_listens
+             FROM songs s
+             LEFT JOIN listen_history lh ON s.id = lh.song_id
+               AND lh.listened_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)
+             GROUP BY s.id
+             ORDER BY weekly_listens DESC, s.play_count DESC
+             LIMIT 1'
+        )->fetch();
+
         $this->view('admin/dashboard', [
             'title'                => 'Admin Dashboard',
             'totalUsers'           => $totalUsers,
@@ -69,6 +127,9 @@ class AdminController extends Controller
             'totalListens'         => $totalListens,
             'totalAlbums'          => $totalAlbums,
             'maintenance'          => $maintenance,
+            'songsNeedAttention'   => $songsNeedAttention,
+            'bannedUsers'          => $bannedUsers,
+            'logCount'             => $logCount,
             'mostPlayed'           => $mostPlayed,
             'topUsers'             => $topUsers,
             'mostPlayedSongs'      => $mostPlayedSongs,
@@ -77,25 +138,113 @@ class AdminController extends Controller
             'weeklyTop'            => $weeklyTop,
             'recentPlayedSystem'   => $recentPlayedSystem,
             'monthlyRegistrations' => $monthlyRegistrations,
+            'listeningPulse'       => $listeningPulse,
+            'currentWeekListens'   => $currentWeekListens,
+            'previousWeekListens'  => $previousWeekListens,
+            'listenDeltaPercent'   => $listenDeltaPercent,
+            'trendingSong'         => $trendingSong,
             'username'             => $_SESSION['username'] ?? '',
         ]);
     }
 
     public function songs(): void
     {
-        $songModel = new Song($this->db);
         $albumModel = new Album($this->db);
-
         $limit = 20;
         $page = max(1, (int)($_GET['page'] ?? 1));
         $offset = ($page - 1) * $limit;
-        $total = $songModel->countAll();
+
+        $allowedStatuses = ['missing_info', 'missing_cover', 'unassigned_album', 'complete'];
+        $allowedViews = ['table', 'compact'];
+        $allowedSorts = ['newest', 'title', 'plays'];
+        $filters = [
+            'q' => trim($_GET['q'] ?? ''),
+            'mood' => trim($_GET['mood'] ?? ''),
+            'genre' => trim($_GET['genre'] ?? ''),
+            'album' => max(0, (int) ($_GET['album'] ?? 0)),
+            'status' => in_array($_GET['status'] ?? '', $allowedStatuses, true) ? $_GET['status'] : '',
+            'sort' => in_array($_GET['sort'] ?? '', $allowedSorts, true) ? $_GET['sort'] : 'newest',
+            'view' => in_array($_GET['view'] ?? '', $allowedViews, true) ? $_GET['view'] : 'table',
+        ];
+
+        $conditions = [];
+        $params = [];
+        if ($filters['q'] !== '') {
+            $conditions[] = '(s.title LIKE :query_title OR s.artist LIKE :query_artist)';
+            $params['query_title'] = '%' . $filters['q'] . '%';
+            $params['query_artist'] = '%' . $filters['q'] . '%';
+        }
+        if ($filters['mood'] !== '') {
+            $conditions[] = 's.mood = :mood';
+            $params['mood'] = $filters['mood'];
+        }
+        if ($filters['genre'] !== '') {
+            $conditions[] = 's.genre = :genre';
+            $params['genre'] = $filters['genre'];
+        }
+        if ($filters['album'] > 0) {
+            $conditions[] = 's.album_id = :album_id';
+            $params['album_id'] = $filters['album'];
+        }
+        if ($filters['status'] === 'missing_info') {
+            $conditions[] = "(COALESCE(TRIM(s.title), '') = '' OR COALESCE(TRIM(s.artist), '') = '' OR s.album_id IS NULL OR COALESCE(s.cover_path, '') = '')";
+        } elseif ($filters['status'] === 'missing_cover') {
+            $conditions[] = "COALESCE(s.cover_path, '') = ''";
+        } elseif ($filters['status'] === 'unassigned_album') {
+            $conditions[] = 's.album_id IS NULL';
+        } elseif ($filters['status'] === 'complete') {
+            $conditions[] = "COALESCE(TRIM(s.title), '') != '' AND COALESCE(TRIM(s.artist), '') != '' AND s.album_id IS NOT NULL AND COALESCE(s.cover_path, '') != ''";
+        }
+
+        $where = $conditions ? ' WHERE ' . implode(' AND ', $conditions) : '';
+        $orderBy = match ($filters['sort']) {
+            'title' => 's.title ASC, s.artist ASC',
+            'plays' => 's.play_count DESC, s.created_at DESC',
+            default => 's.created_at DESC',
+        };
+
+        $countStmt = $this->db->prepare('SELECT COUNT(*) FROM songs s' . $where);
+        foreach ($params as $key => $value) {
+            $countStmt->bindValue($key, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+        }
+        $countStmt->execute();
+        $total = (int) $countStmt->fetchColumn();
         $totalPages = (int) ceil($total / $limit);
+        if ($totalPages > 0 && $page > $totalPages) {
+            $page = $totalPages;
+            $offset = ($page - 1) * $limit;
+        }
+
+        $songsStmt = $this->db->prepare(
+            'SELECT s.*, COALESCE(u.username, \'N/A\') AS uploader, a.title AS album_name
+             FROM songs s
+             LEFT JOIN users u ON s.uploaded_by = u.id
+             LEFT JOIN albums a ON s.album_id = a.id' . $where . '
+             ORDER BY ' . $orderBy . '
+             LIMIT :limit OFFSET :offset'
+        );
+        foreach ($params as $key => $value) {
+            $songsStmt->bindValue($key, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+        }
+        $songsStmt->bindValue('limit', $limit, PDO::PARAM_INT);
+        $songsStmt->bindValue('offset', $offset, PDO::PARAM_INT);
+        $songsStmt->execute();
+
+        $moods = $this->db->query("SELECT DISTINCT mood FROM songs WHERE COALESCE(mood, '') != '' ORDER BY mood")->fetchAll(PDO::FETCH_COLUMN);
+        $genres = $this->db->query("SELECT DISTINCT genre FROM songs WHERE COALESCE(genre, '') != '' ORDER BY genre")->fetchAll(PDO::FETCH_COLUMN);
+        $activeFilterCount = count(array_filter([
+            $filters['q'], $filters['mood'], $filters['genre'], $filters['album'], $filters['status'],
+        ]));
 
         $this->view('admin/songs', [
             'title'      => 'Manage Songs',
-            'songs'      => $songModel->findAllPaginated($limit, $offset),
+            'songs'      => $songsStmt->fetchAll(),
             'albums'     => $albumModel->findAll(),
+            'moods'      => $moods,
+            'genres'     => $genres,
+            'filters'    => $filters,
+            'activeFilterCount' => $activeFilterCount,
+            'totalSongs' => $total,
             'username'   => $_SESSION['username'] ?? '',
             'page'       => $page,
             'totalPages' => $totalPages,
@@ -110,14 +259,11 @@ class AdminController extends Controller
         if ($songId > 0) {
             $songModel = new Song($this->db);
             $song = $songModel->findById($songId);
-            if ($song) {
-                $filePath = UPLOAD_PATH . $song['file_path'];
-                $coverPath = !empty($song['cover_path']) ? __DIR__ . '/../../public/uploads/covers/' . $song['cover_path'] : null;
-                if (file_exists($filePath)) @unlink($filePath);
-                if ($coverPath && file_exists($coverPath)) @unlink($coverPath);
-                $songModel->deleteById($songId);
+            if ($song && $songModel->deleteById($songId, $song['cover_path'])) {
+                $this->removeMediaFile(UPLOAD_PATH, $song['file_path']);
+                $this->removeMediaFile(__DIR__ . '/../../public/uploads/covers/', $song['cover_path'] ?? null);
+                Flash::success('Song deleted successfully.');
             }
-            Flash::success('Song deleted successfully.');
         }
 
         $this->redirect('/admin/songs');
@@ -139,12 +285,9 @@ class AdminController extends Controller
         $deleted = 0;
         foreach ($idArr as $id) {
             $song = $songModel->findById($id);
-            if ($song) {
-                $filePath = UPLOAD_PATH . $song['file_path'];
-                $coverPath = !empty($song['cover_path']) ? __DIR__ . '/../../public/uploads/covers/' . $song['cover_path'] : null;
-                if (file_exists($filePath)) @unlink($filePath);
-                if ($coverPath && file_exists($coverPath)) @unlink($coverPath);
-                $songModel->deleteById($id);
+            if ($song && $songModel->deleteById($id, $song['cover_path'])) {
+                $this->removeMediaFile(UPLOAD_PATH, $song['file_path']);
+                $this->removeMediaFile(__DIR__ . '/../../public/uploads/covers/', $song['cover_path'] ?? null);
                 $deleted++;
             }
         }
@@ -204,7 +347,7 @@ class AdminController extends Controller
         $song = $songModel->findById($songId);
 
         if (!$song) {
-            Flash::success('Song not found.');
+            Flash::error('Song not found.');
             $this->redirect('/admin/songs');
             return;
         }
@@ -233,19 +376,17 @@ class AdminController extends Controller
         $songModel = new Song($this->db);
         $song = $songModel->findById($songId);
 
+        if (!$song) $this->fail('Song not found.');
         $coverPath = $song['cover_path'] ?? null;
         $cover = $_FILES['cover'] ?? null;
         if ($cover && $cover['error'] === UPLOAD_ERR_OK) {
             $uploaded = $this->handleCoverUpload($cover);
             if ($uploaded !== false) {
                 $coverPath = $uploaded;
-                if ($song['cover_path']) {
-                    @unlink(__DIR__ . '/../../public/uploads/covers/' . $song['cover_path']);
-                }
             }
         }
 
-        $songModel->update($songId, [
+        $this->replaceMediaFile(__DIR__ . '/../../public/uploads/covers/', $song['cover_path'], $coverPath, fn () => $songModel->update($songId, [
             'title'      => $title,
             'artist'     => $artist,
             'mood'       => trim($_POST['mood'] ?? ''),
@@ -253,7 +394,7 @@ class AdminController extends Controller
             'album_id'   => $_POST['album_id'] ?? '',
             'cover_path' => $coverPath,
             'lyrics'     => $_POST['lyrics'] ?? '',
-        ]);
+        ], $song['cover_path'], $coverPath !== $song['cover_path']));
         Flash::success('Song updated successfully.');
         $this->redirect('/admin/songs');
     }
@@ -261,30 +402,53 @@ class AdminController extends Controller
     public function users(): void
     {
         $keyword = trim($_GET['q'] ?? '');
+        $page    = max(1, (int)($_GET['page'] ?? 1));
+        $limit   = 20;
+        $offset  = ($page - 1) * $limit;
 
         if ($keyword !== '') {
+            $countStmt = $this->db->prepare(
+                'SELECT COUNT(*) FROM users WHERE username LIKE :kw1 OR email LIKE :kw2'
+            );
+            $like = '%' . $keyword . '%';
+            $countStmt->bindValue('kw1', $like, PDO::PARAM_STR);
+            $countStmt->bindValue('kw2', $like, PDO::PARAM_STR);
+            $countStmt->execute();
+            $total = (int) $countStmt->fetchColumn();
+
             $stmt = $this->db->prepare(
                 'SELECT id, username, email, role, is_banned, created_at
                  FROM users
                  WHERE username LIKE :kw1 OR email LIKE :kw2
-                 ORDER BY created_at DESC'
+                 ORDER BY created_at DESC
+                 LIMIT :lim OFFSET :off'
             );
-            $like = '%' . $keyword . '%';
             $stmt->bindValue('kw1', $like, PDO::PARAM_STR);
             $stmt->bindValue('kw2', $like, PDO::PARAM_STR);
+            $stmt->bindValue('lim', $limit, PDO::PARAM_INT);
+            $stmt->bindValue('off', $offset, PDO::PARAM_INT);
             $stmt->execute();
         } else {
-            $stmt = $this->db->query(
-                'SELECT id, username, email, role, is_banned, created_at FROM users ORDER BY created_at DESC'
+            $total = (int) $this->db->query('SELECT COUNT(*) FROM users')->fetchColumn();
+
+            $stmt = $this->db->prepare(
+                'SELECT id, username, email, role, is_banned, created_at
+                 FROM users ORDER BY created_at DESC LIMIT :lim OFFSET :off'
             );
+            $stmt->bindValue('lim', $limit, PDO::PARAM_INT);
+            $stmt->bindValue('off', $offset, PDO::PARAM_INT);
+            $stmt->execute();
         }
         $users = $stmt->fetchAll();
+        $totalPages = (int) ceil($total / $limit);
 
         $this->view('admin/users', [
-            'title'    => 'Manage Users',
-            'users'    => $users,
-            'keyword'  => $keyword,
-            'username' => $_SESSION['username'] ?? '',
+            'title'      => 'Manage Users',
+            'users'      => $users,
+            'keyword'    => $keyword,
+            'page'       => $page,
+            'totalPages' => $totalPages,
+            'username'   => $_SESSION['username'] ?? '',
         ]);
     }
 
@@ -294,10 +458,33 @@ class AdminController extends Controller
         $userId = (int) ($_POST['id'] ?? 0);
         $currentUserId = (int) ($_SESSION['user_id'] ?? 0);
 
-        if ($userId > 0 && $userId !== $currentUserId) {
-            $userModel = new User($this->db);
+        if ($userId <= 0 || $userId === $currentUserId) {
+            Flash::error('You cannot change your own role.');
+            $this->redirect('/admin/users');
+        }
+
+        $userModel = new User($this->db);
+        $this->db->beginTransaction();
+        try {
+            $activeAdmins = $userModel->countActiveAdminsForUpdate();
+            $user = $userModel->findById($userId);
+            if (!$user) {
+                throw new RuntimeException('User not found.');
+            }
+            if ($user['role'] === 'admin' && empty($user['is_banned']) && !empty($user['email_verified']) && $activeAdmins <= 1) {
+                throw new DomainException('The last active administrator cannot be demoted.');
+            }
             $userModel->toggleRole($userId);
+            $this->db->commit();
+            ErrorHandler::log('AUDIT', 'Admin ' . $currentUserId . ' changed role for user ' . $userId);
             Flash::success('Role updated successfully.');
+        } catch (DomainException|RuntimeException $e) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            Flash::error($e->getMessage());
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            ErrorHandler::log('ADMIN', 'Role update failed: ' . $e->getMessage());
+            Flash::error('Could not update this role.');
         }
 
         $this->redirect('/admin/users');
@@ -309,18 +496,24 @@ class AdminController extends Controller
         $userId = (int) ($_POST['id'] ?? 0);
         $currentUserId = (int) ($_SESSION['user_id'] ?? 0);
 
-        if ($userId > 0 && $userId !== $currentUserId) {
-            $userModel = new User($this->db);
-            $this->db->prepare('DELETE FROM favorites WHERE user_id = :uid')->execute(['uid' => $userId]);
-            $this->db->prepare('DELETE FROM listen_history WHERE user_id = :uid')->execute(['uid' => $userId]);
-            $stmt = $this->db->prepare('SELECT id FROM playlists WHERE user_id = :uid');
-            $stmt->execute(['uid' => $userId]);
-            foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $pid) {
-                $this->db->prepare('DELETE FROM playlist_songs WHERE playlist_id = :pid')->execute(['pid' => $pid]);
-            }
-            $this->db->prepare('DELETE FROM playlists WHERE user_id = :uid')->execute(['uid' => $userId]);
-            $userModel->deleteById($userId);
+        if ($userId <= 0 || $userId === $currentUserId) {
+            Flash::error('You cannot delete your own account here.');
+            $this->redirect('/admin/users');
+        }
+
+        $userModel = new User($this->db);
+        try {
+            $media = $userModel->deleteById($userId);
+            $this->removeAccountMedia($media);
+            ErrorHandler::log('AUDIT', 'Admin ' . $currentUserId . ' deleted user ' . $userId);
             Flash::success('User deleted successfully.');
+        } catch (DomainException $e) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            Flash::error($e->getMessage());
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            ErrorHandler::log('ADMIN', 'User deletion failed: ' . $e->getMessage());
+            Flash::error('Could not delete this user.');
         }
 
         $this->redirect('/admin/users');
@@ -332,15 +525,37 @@ class AdminController extends Controller
         $userId = (int) ($_POST['id'] ?? 0);
         $currentUserId = (int) ($_SESSION['user_id'] ?? 0);
 
-        if ($userId > 0 && $userId !== $currentUserId) {
-            $userModel = new User($this->db);
+        if ($userId <= 0 || $userId === $currentUserId) {
+            Flash::error('You cannot suspend your own account.');
+            $this->redirect('/admin/users');
+        }
+
+        $userModel = new User($this->db);
+        $this->db->beginTransaction();
+        try {
+            $activeAdmins = $userModel->countActiveAdminsForUpdate();
             $user = $userModel->findById($userId);
             if ($user) {
-                $userModel->setBanned($userId, empty($user['is_banned']));
+                $willBan = empty($user['is_banned']);
+                if ($willBan && $user['role'] === 'admin' && !empty($user['email_verified']) && $activeAdmins <= 1) {
+                    throw new DomainException('The last active administrator cannot be suspended.');
+                }
+                $userModel->setBanned($userId, $willBan);
+                $this->db->commit();
+                ErrorHandler::log('AUDIT', 'Admin ' . $currentUserId . ($willBan ? ' suspended user ' : ' restored user ') . $userId);
                 Flash::success(empty($user['is_banned'])
                     ? 'User suspended.'
                     : 'User unsuspended.');
+            } else {
+                throw new RuntimeException('User not found.');
             }
+        } catch (DomainException|RuntimeException $e) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            Flash::error($e->getMessage());
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            ErrorHandler::log('ADMIN', 'User suspension failed: ' . $e->getMessage());
+            Flash::error('Could not update this account.');
         }
 
         $this->redirect('/admin/users');
@@ -381,7 +596,8 @@ class AdminController extends Controller
             $this->redirect('/admin/users');
         }
 
-        if ($email !== '' && $email !== $user['email']) {
+        $emailChanged = $email !== '' && strcasecmp($email, $user['email']) !== 0;
+        if ($emailChanged) {
             $err = Validator::email($email);
             if ($err !== null) { $this->fail($err); }
             $stmt = $this->db->prepare('SELECT id FROM users WHERE email = :email AND id != :id');
@@ -390,16 +606,54 @@ class AdminController extends Controller
                 Flash::error('Email already in use.');
                 $this->redirect('/admin/users/edit?id=' . $userId);
             }
-            $this->db->prepare('UPDATE users SET email = :email WHERE id = :id')
-                     ->execute(['email' => $email, 'id' => $userId]);
         }
 
         if ($newPass !== '') {
             $err = Validator::password($newPass);
             if ($err !== null) { $this->fail($err); }
-            $this->db->prepare('UPDATE users SET password = :pass WHERE id = :id')
-                     ->execute(['pass' => password_hash($newPass, PASSWORD_DEFAULT), 'id' => $userId]);
-            $userModel->bumpSessionVersion($userId);
+        }
+
+        $verification = $emailChanged ? bin2hex(random_bytes(32)) : null;
+        $this->db->beginTransaction();
+        try {
+            $activeAdmins = $emailChanged ? $userModel->countActiveAdminsForUpdate() : null;
+            $stmt = $this->db->prepare('SELECT email, role, is_banned, email_verified FROM users WHERE id = :id FOR UPDATE');
+            $stmt->execute(['id' => $userId]);
+            $lockedUser = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$lockedUser || $lockedUser['email'] !== $user['email']) {
+                throw new DomainException('The account changed. Please try again.');
+            }
+            if ($emailChanged && $activeAdmins <= 1 && $lockedUser['role'] === 'admin'
+                && empty($lockedUser['is_banned']) && !empty($lockedUser['email_verified'])) {
+                throw new DomainException('Verify another administrator before changing this email.');
+            }
+            if ($emailChanged || $newPass !== '') {
+                $this->db->prepare('DELETE FROM password_resets WHERE email = :email')->execute(['email' => $user['email']]);
+            }
+            if ($emailChanged) {
+                $this->db->prepare('UPDATE users SET email = :email, email_verified = 0,
+                    verification_token = NULL, verification_expires_at = NULL,
+                    remember_token = NULL, session_version = session_version + 1 WHERE id = :id')
+                    ->execute(['email' => $email, 'id' => $userId]);
+                if (!$userModel->setVerificationToken($userId, $verification, $email)) {
+                    throw new RuntimeException('Could not prepare email verification.');
+                }
+            }
+            if ($newPass !== '') {
+                $userModel->updatePasswordAndRevokeSessions($userId, password_hash($newPass, PASSWORD_DEFAULT));
+            }
+            $this->db->commit();
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            Flash::error($e instanceof DomainException ? $e->getMessage() : 'Could not update this user.');
+            $this->redirect('/admin/users');
+        }
+        if ($verification !== null) {
+            require_once __DIR__ . '/../../core/Mailer.php';
+            if (!Mailer::sendVerificationEmail($email, $verification)) {
+                Flash::error('Email updated, but verification could not be sent. Use resend verification.');
+                $this->redirect('/admin/users');
+            }
         }
 
         Flash::success('User updated successfully.');
@@ -467,6 +721,7 @@ class AdminController extends Controller
     {
         $this->view('admin/edit_album', [
             'title'    => 'Create Album',
+            'album'    => null,
             'username' => $_SESSION['username'] ?? '',
         ]);
     }
@@ -491,13 +746,13 @@ class AdminController extends Controller
         }
 
         $albumModel = new Album($this->db);
-        $albumModel->create([
+        $this->replaceMediaFile(__DIR__ . '/../../public/uploads/covers/', null, $coverPath, fn () => $albumModel->create([
             'title'      => $title,
             'artist'     => $artist,
             'cover_path' => $coverPath,
             'year'       => $_POST['year'] ?? '',
             'genre'      => $_POST['genre'] ?? '',
-        ]);
+        ]));
 
         Flash::success('Album created successfully.');
         $this->redirect('/admin/albums');
@@ -510,7 +765,7 @@ class AdminController extends Controller
         $album = $albumModel->findById($albumId);
 
         if (!$album) {
-            Flash::success('Album not found.');
+            Flash::error('Album not found.');
             $this->redirect('/admin/albums');
             return;
         }
@@ -531,7 +786,7 @@ class AdminController extends Controller
         $album = $albumModel->findById($albumId);
 
         if (!$album) {
-            Flash::success('Album not found.');
+            Flash::error('Album not found.');
             $this->redirect('/admin/albums');
         }
 
@@ -541,18 +796,15 @@ class AdminController extends Controller
             $uploaded = $this->handleCoverUpload($cover);
             if ($uploaded === false) return;
             $coverPath = $uploaded;
-            if ($album['cover_path']) {
-                @unlink(__DIR__ . '/../../public/uploads/covers/' . $album['cover_path']);
-            }
         }
 
-        $albumModel->update($albumId, [
+        $this->replaceMediaFile(__DIR__ . '/../../public/uploads/covers/', $album['cover_path'], $coverPath, fn () => $albumModel->update($albumId, [
             'title'      => $_POST['title'] ?? '',
             'artist'     => $_POST['artist'] ?? '',
             'cover_path' => $coverPath,
             'year'       => $_POST['year'] ?? '',
             'genre'      => $_POST['genre'] ?? '',
-        ]);
+        ], $album['cover_path'], $coverPath !== $album['cover_path']));
 
         Flash::success('Album updated successfully.');
         $this->redirect('/admin/albums');
@@ -566,11 +818,10 @@ class AdminController extends Controller
         if ($albumId > 0) {
             $albumModel = new Album($this->db);
             $album = $albumModel->findById($albumId);
-            if ($album && $album['cover_path']) {
-                @unlink(__DIR__ . '/../../public/uploads/covers/' . $album['cover_path']);
+            if ($album && $albumModel->deleteById($albumId, $album['cover_path'])) {
+                $this->removeMediaFile(__DIR__ . '/../../public/uploads/covers/', $album['cover_path']);
+                Flash::success('Album deleted successfully.');
             }
-            $albumModel->deleteById($albumId);
-            Flash::success('Album deleted successfully.');
         }
 
         $this->redirect('/admin/albums');
@@ -592,11 +843,8 @@ class AdminController extends Controller
         $deleted = 0;
         foreach ($idArr as $id) {
             $album = $albumModel->findById($id);
-            if ($album) {
-                if ($album['cover_path']) {
-                    @unlink(__DIR__ . '/../../public/uploads/covers/' . $album['cover_path']);
-                }
-                $albumModel->deleteById($id);
+            if ($album && $albumModel->deleteById($id, $album['cover_path'])) {
+                $this->removeMediaFile(__DIR__ . '/../../public/uploads/covers/', $album['cover_path']);
                 $deleted++;
             }
         }
@@ -605,18 +853,63 @@ class AdminController extends Controller
         $this->redirect('/admin/albums');
     }
 
+    public function removeSongFromAlbum(): void
+    {
+        $this->validateCsrf();
+        $songId = (int) ($_POST['song_id'] ?? 0);
+        $albumId = (int) ($_POST['album_id'] ?? 0);
+
+        if ($songId <= 0 || $albumId <= 0) {
+            $this->redirect('/albums');
+        }
+
+        $this->db->prepare('UPDATE songs SET album_id = NULL WHERE id = :sid AND album_id = :aid')
+                 ->execute(['sid' => $songId, 'aid' => $albumId]);
+
+        Flash::success('Song removed from album.');
+        $this->redirect('/albums?id=' . $albumId);
+    }
+
+    public function removeAlbumCover(): void
+    {
+        $this->validateCsrf();
+        $albumId = (int) ($_POST['id'] ?? 0);
+
+        if ($albumId <= 0) {
+            $this->redirect('/admin/albums');
+        }
+
+        $albumModel = new Album($this->db);
+        $album = $albumModel->findById($albumId);
+
+        if ($album && $album['cover_path']) {
+            $this->replaceMediaFile(__DIR__ . '/../../public/uploads/covers/', $album['cover_path'], null,
+                fn () => $albumModel->updateCover($albumId, null, $album['cover_path']));
+        }
+
+        Flash::success('Cover removed.');
+        $this->redirect('/admin/albums/edit?id=' . $albumId);
+    }
+
     private function handleCoverUpload(array $file): string|false
     {
-        $allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-        $mime = mime_content_type($file['tmp_name']);
+        $allowed = array_filter(array_map('trim', explode(',', ALLOWED_IMAGE_MIMES)));
+        $extensions = [
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+            'image/gif' => 'gif',
+        ];
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $mime = $finfo->file($file['tmp_name']);
 
-        if (!in_array($mime, $allowed, true)) {
+        if (!in_array($mime, $allowed, true) || !isset($extensions[$mime])) {
             Flash::error('Only JPEG, PNG, WebP, and GIF images are allowed.');
             $this->redirect($_SERVER['HTTP_REFERER'] ?? '/admin/albums');
             return false;
         }
 
-        if ($file['size'] > 2097152) {
+        if ($file['size'] > MAX_COVER_SIZE) {
             Flash::error('Cover image must be under 2MB.');
             $this->redirect($_SERVER['HTTP_REFERER'] ?? '/admin/albums');
             return false;
@@ -627,8 +920,7 @@ class AdminController extends Controller
             mkdir($coverDir, 0755, true);
         }
 
-        $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-        $filename = 'cover_' . uniqid() . '.' . $ext;
+        $filename = 'cover_' . bin2hex(random_bytes(12)) . '.' . $extensions[$mime];
 
         if (!move_uploaded_file($file['tmp_name'], $coverDir . $filename)) {
             Flash::error('Failed to upload cover.');
@@ -774,10 +1066,24 @@ class AdminController extends Controller
         if ($name === '') $this->redirect('/admin/uploads');
 
         $file = UPLOAD_PATH . $name;
-        if (file_exists($file)) {
-            unlink($file);
-            $this->db->prepare('DELETE FROM songs WHERE file_path = :fp')->execute(['fp' => $name]);
-            Flash::success('File deleted.');
+        if (is_file($file)) {
+            $this->db->beginTransaction();
+            try {
+                $records = $this->db->prepare('SELECT cover_path FROM songs WHERE file_path = :fp FOR UPDATE');
+                $records->execute(['fp' => $name]);
+                $covers = $records->fetchAll(PDO::FETCH_COLUMN);
+                $this->db->prepare('DELETE FROM songs WHERE file_path = :fp')->execute(['fp' => $name]);
+                $this->db->commit();
+            } catch (Throwable $e) {
+                if ($this->db->inTransaction()) $this->db->rollBack();
+                throw $e;
+            }
+            $this->removeMediaFile(UPLOAD_PATH, $name);
+            foreach (array_unique($covers) as $cover) {
+                $this->removeMediaFile(__DIR__ . '/../../public/uploads/covers/', $cover);
+            }
+            if (is_file($file)) Flash::error('The record was deleted, but the audio file still needs cleanup.');
+            else Flash::success('File deleted.');
         }
         $this->redirect('/admin/uploads');
     }

@@ -13,7 +13,7 @@
                 <?php endforeach; ?>
             </div>
 
-            <form method="POST" action="<?= BASE_URL ?>/forgot-password" data-validate>
+            <form method="POST" action="<?= BASE_PATH ?>/forgot-password" data-validate>
                 <input type="hidden" name="_token" value="<?= $_csrf_token ?>">
                 <label for="email" class="form-label">Enter your email</label>
                 <input type="email" id="email" name="email" class="form-control" required
@@ -23,7 +23,7 @@
                 <button type="submit" class="btn btn-primary w-100 mt-4">Send Reset Link</button>
             </form>
 
-            <p class="link"><a href="<?= BASE_URL ?>/login">Back to Login</a></p>
+            <p class="link"><a href="<?= BASE_PATH ?>/login">Back to Login</a></p>
         </div>
     </div>
 </body>

@@ -15,7 +15,7 @@
                         <thead><tr><th>#</th><th>Title</th><th>Artist</th><th>Listens</th></tr></thead>
                         <tbody>
                             <?php $i=1; foreach ($weekly as $s): ?>
-                            <tr><td><?= $i++ ?></td><td><?= htmlspecialchars($s['title']) ?></td><td><?= htmlspecialchars($s['artist']) ?></td><td><?= (int) $s['weekly_listens'] ?></td></tr>
+                            <tr><td><?= $i++ ?></td><td><?= htmlspecialchars($s['title']) ?></td><td><a class="artist-link" href="<?= BASE_URL ?>/artists/view?name=<?= urlencode($s['artist']) ?>"><?= htmlspecialchars($s['artist']) ?></a></td><td><?= (int) $s['weekly_listens'] ?></td></tr>
                             <?php endforeach; ?>
                         </tbody>
                     </table>
@@ -32,7 +32,7 @@
                         <thead><tr><th>#</th><th>Title</th><th>Artist</th><th>Listens</th></tr></thead>
                         <tbody>
                             <?php $i=1; foreach ($monthly as $s): ?>
-                            <tr><td><?= $i++ ?></td><td><?= htmlspecialchars($s['title']) ?></td><td><?= htmlspecialchars($s['artist']) ?></td><td><?= (int) $s['monthly_listens'] ?></td></tr>
+                            <tr><td><?= $i++ ?></td><td><?= htmlspecialchars($s['title']) ?></td><td><a class="artist-link" href="<?= BASE_URL ?>/artists/view?name=<?= urlencode($s['artist']) ?>"><?= htmlspecialchars($s['artist']) ?></a></td><td><?= (int) $s['monthly_listens'] ?></td></tr>
                             <?php endforeach; ?>
                         </tbody>
                     </table>
@@ -49,7 +49,7 @@
                         <thead><tr><th>#</th><th>Title</th><th>Artist</th><th>Plays</th></tr></thead>
                         <tbody>
                             <?php $i=1; foreach ($allTime as $s): ?>
-                            <tr><td><?= $i++ ?></td><td><?= htmlspecialchars($s['title']) ?></td><td><?= htmlspecialchars($s['artist']) ?></td><td><?= (int) $s['play_count'] ?></td></tr>
+                            <tr><td><?= $i++ ?></td><td><?= htmlspecialchars($s['title']) ?></td><td><a class="artist-link" href="<?= BASE_URL ?>/artists/view?name=<?= urlencode($s['artist']) ?>"><?= htmlspecialchars($s['artist']) ?></a></td><td><?= (int) $s['play_count'] ?></td></tr>
                             <?php endforeach; ?>
                         </tbody>
                     </table>

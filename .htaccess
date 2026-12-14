@@ -1,2 +1,19 @@
 RewriteEngine On
-RewriteRule ^(.*)$ public/$1 [L]
+Options -Indexes
+
+# Preserve Bearer tokens for PHP-FPM/FastCGI API requests.
+RewriteCond %{HTTP:Authorization} .
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+# Never expose secrets, source internals, logs, tests, or deploy artifacts.
+RewriteRule (^|/)\. - [F,L]
+RewriteRule ^(?:app|config|core|storage|vendor|tests|migrations)(?:/|$) - [F,L,NC]
+RewriteRule ^(?:composer\.(?:json|lock|phar)|vibebox\.sql|.*\.zip|DEPLOY[^/]*\.txt)$ - [F,L,NC]
+
+# Static files from public/ — serve directly
+RewriteRule ^public/(.*)$ public/$1 [L]
+
+# Everything else — route through index.php
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^(.*)$ index.php?url=$1 [QSA,L]

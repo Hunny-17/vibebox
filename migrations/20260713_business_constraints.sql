@@ -1,0 +1,4 @@
+ALTER TABLE playlists
+    ADD COLUMN IF NOT EXISTS is_public TINYINT(1) NOT NULL DEFAULT 0 AFTER cover_path;
+
+ 

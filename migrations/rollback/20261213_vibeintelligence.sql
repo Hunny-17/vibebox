@@ -1,0 +1,1 @@
+DROP TABLE IF EXISTS vb_recommendation_feedback, vb_recommendation_preferences;

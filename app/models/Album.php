@@ -46,32 +46,39 @@ class Album extends Model
             'title'      => $data['title'],
             'artist'     => $data['artist'],
             'cover_path' => $data['cover_path'] ?? null,
-            'year'       => !empty($data['year']) ? (int) $data['year'] : null,
+            'year'       => (isset($data['year']) && $data['year'] !== '') ? (int) $data['year'] : null,
             'genre'      => $data['genre'] ?? null,
         ]);
         return (int) $this->db->lastInsertId();
     }
 
-    public function update(int $id, array $data): bool
+    public function update(int $id, array $data, ?string $expectedCover, bool $replaceCover): bool
     {
         $stmt = $this->db->prepare(
-            'UPDATE albums SET title = :title, artist = :artist, cover_path = :cover_path,
-             year = :year, genre = :genre WHERE id = :id'
+            'UPDATE albums SET title = :title, artist = :artist, year = :year, genre = :genre'
+            . ($replaceCover ? ', cover_path = :cover_path WHERE id = :id AND cover_path <=> :expected' : ' WHERE id = :id')
         );
-        return $stmt->execute([
+        $stmt->execute([
             'title'      => $data['title'],
             'artist'     => $data['artist'],
-            'cover_path' => $data['cover_path'] ?? null,
-            'year'       => !empty($data['year']) ? (int) $data['year'] : null,
+            'year'       => (isset($data['year']) && $data['year'] !== '') ? (int) $data['year'] : null,
             'genre'      => $data['genre'] ?? null,
             'id'         => $id,
-        ]);
+        ] + ($replaceCover ? ['cover_path' => $data['cover_path'] ?? null, 'expected' => $expectedCover] : []));
+        return !$replaceCover || $stmt->rowCount() === 1;
     }
 
-    public function deleteById(int $id): bool
+    public function updateCover(int $id, ?string $coverPath, ?string $expectedCover): bool
     {
-        $this->db->prepare('UPDATE songs SET album_id = NULL WHERE album_id = :id')->execute(['id' => $id]);
-        $stmt = $this->db->prepare('DELETE FROM albums WHERE id = :id');
-        return $stmt->execute(['id' => $id]);
+        $stmt = $this->db->prepare('UPDATE albums SET cover_path = :cover WHERE id = :id AND cover_path <=> :expected');
+        $stmt->execute(['cover' => $coverPath, 'id' => $id, 'expected' => $expectedCover]);
+        return $stmt->rowCount() === 1;
+    }
+
+    public function deleteById(int $id, ?string $expectedCover): bool
+    {
+        $stmt = $this->db->prepare('DELETE FROM albums WHERE id = :id AND cover_path <=> :cover');
+        $stmt->execute(['id' => $id, 'cover' => $expectedCover]);
+        return $stmt->rowCount() === 1;
     }
 }

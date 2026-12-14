@@ -2,6 +2,23 @@
 
 Self-hosted music streaming web application built with vanilla PHP and MySQL.
 
+## Offline audio analysis
+
+Run from the project root with PHP CLI, FFmpeg and FFprobe available locally:
+
+```sh
+php app/tools/analyze_audio.php --track=song_filename.mp3
+php app/tools/analyze_audio.php --limit=20
+```
+
+The analyzer reads MP3/WAV files without modifying them and writes the private
+`storage/audio-quality.json` manifest. `--dir` and `--manifest` can point at an
+isolated library; `--force` retries a previously scanned file. Playback never
+runs FFmpeg. The server matches the manifest against the stored filename, size
+and modification time; a deployment that changes file timestamps will bypass
+analysis until the manifest matches the host files. Do not publish the manifest
+under `public/`. Album normalization is unavailable without album-wide measurements.
+
 ## Features
 
 - User authentication (register, login, remember me, password reset via email)
@@ -57,5 +74,5 @@ The app will auto-create missing tables/columns on first run.
 - The first registered user will have `user` role
 - Promote a user to admin via the database:
   ```sql
-  UPDATE users SET role = 'admin' WHERE email = 'your@email.com';
+  UPDATE users SET role = 'admin' WHERE email = 'listener@example.invalid';
   ```

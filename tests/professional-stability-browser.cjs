@@ -1,0 +1,100 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const {chromium}=require(process.env.QA_PLAYWRIGHT || 'playwright');
+const base=new URL(process.env.QA_URL);
+if(base.hostname!=='127.0.0.1'||!process.env.QA_PASSWORD) throw new Error('Disposable fixture required');
+const url=path=>new URL(base.pathname.replace(/\/$/,'')+path,base.origin).href;
+
+(async()=>{
+ const b=await chromium.launch({headless:true,executablePath:process.env.QA_CHROME,ignoreDefaultArgs:['--disable-back-forward-cache']});
+ try {
+  const c=await b.newContext({viewport:{width:390,height:844},serviceWorkers:'block',reducedMotion:'reduce'});
+  c.setDefaultTimeout(10000);
+  await c.route('**/*',r=>new URL(r.request().url()).origin===base.origin?r.continue():r.abort());
+  const p=await c.newPage();
+  await p.addInitScript(()=>window.addEventListener('pageshow',event=>{
+   if(event.persisted) sessionStorage.setItem('vibebox-fixture-bfcache','restored');
+  }));
+  const errors=[];p.on('pageerror',e=>errors.push(e.message));
+  async function login(page,email){
+   await page.goto(url('/login'));await page.locator('[name=email]').fill(email);await page.locator('[name=password]').fill(process.env.QA_PASSWORD);
+   await Promise.all([page.waitForURL(url('/home')),page.locator('button[type=submit]').first().click()]);
+  }
+  const guest=await c.request.get(url('/profile/appearance'),{maxRedirects:0});
+  assert.equal(guest.status(),302);assert.equal(new URL(guest.headers().location,base).href,url('/login'));
+  await login(p,'fixture@example.invalid');
+  const home=await p.goto(url('/home'));assert.equal(home.status(),200);
+  const css=await c.request.get(url('/public/assets/css/bright-signature.css'));assert.equal(css.status(),200);assert.match(css.headers()['content-type'],/text\/css/);
+  const nav=path=>p.evaluate(href=>VibeboxNavigation.navigateTo(new URL(href),false),url(path));
+  await p.evaluate(()=>{window.fixtureAudio=document.querySelector('#player-audio');VibeboxPlayer.appendSnapshot([{id:1,src:BASE_URL+'/public/uploads/songs/click123.wav',title:'First account queue'}]);});
+  let releaseSlow;
+  const slow=new Promise(resolve=>{releaseSlow=resolve;});
+  const delayed=url('/search?q=Delayed');
+  await p.route(delayed,async r=>{const response=await r.fetch();await slow;await r.fulfill({response}).catch(()=>{});});
+  const starting=p.waitForRequest(delayed);
+  const pending=nav('/search?q=Delayed');await starting;
+  await nav('/discover');releaseSlow();await pending;
+  assert.equal(p.url(),url('/discover'));
+  assert.ok(await p.evaluate(()=>fixtureAudio===document.querySelector('#player-audio')&&VibeboxPlayer.getQueue().length===1));
+  await nav('/search?q=Click%20Track');await p.getByRole('heading',{name:'Tìm đúng nhịp.'}).waitFor();
+  await nav('/discover');await p.getByRole('heading',{name:'Discover',exact:true}).waitFor();
+  await p.goBack();await p.getByRole('heading',{name:'Tìm đúng nhịp.'}).waitFor();assert.equal(await p.locator('#is-query').inputValue(),'Click Track');
+  await p.goForward();await p.getByRole('heading',{name:'Discover',exact:true}).waitFor();
+  await p.reload();await p.getByRole('heading',{name:'Discover',exact:true}).waitFor();
+  for(const path of ['/albums?id=1','/artists/view?name=Vibebox%20Test%20Fixtures','/playlists?id=1'])assert.equal((await c.request.get(url(path))).status(),200);
+  assert.equal((await c.request.get(url('/sw.js'))).status(),200);
+  assert.equal((await c.request.get(url('/public/manifest.json'))).status(),200);
+  const second=await c.newPage();await c.clearCookies();await login(second,'second@example.invalid');await second.close();
+  await p.evaluate(()=>{window.oldDocument=true;});
+  await nav('/profile/appearance').catch(()=>{});
+  await p.waitForURL(url('/profile/appearance'));
+  await p.locator('[data-signature-studio]').waitFor();
+  assert.equal(await p.evaluate(()=>window.oldDocument===true),false,'Switching account in another tab must replace the document');
+  assert.equal(await p.locator('html').getAttribute('data-signature-account'),'2');
+  assert.equal(await p.evaluate(()=>VibeboxPlayer.getQueue().length),0);
+  await nav('/search?q=Click%20Track');
+  const route=p.locator('.is-results').getByRole('link',{name:'Click Track 123',exact:true}).first();
+  assert.equal(new URL(await route.getAttribute('href')).href,url('/songs?id=1'));
+  if(process.env.QA_SESSION_DIR) {
+   const directory=fs.realpathSync(process.env.QA_SESSION_DIR);
+   assert.equal(path.basename(directory),'sessions');
+   assert.match(path.basename(path.dirname(path.dirname(directory))),/^vibebox-signature-final-/);
+   const cookie=(await c.cookies()).find(c=>c.name==='PHPSESSID');
+   assert.match(cookie?.value ?? '',/^[a-zA-Z0-9,-]{16,128}$/);
+   const file=path.join(directory,'sess_'+cookie.value), current=fs.readFileSync(file,'utf8');
+   const expired=current.replace(/_last_activity\|i:\d+;/,'_last_activity|i:1;');
+   assert.notEqual(expired,current);
+   fs.writeFileSync(file,expired);
+   const denial=await c.request.get(url('/profile/appearance'),{maxRedirects:0});
+   assert.equal(denial.status(),302);
+   assert.equal(new URL(denial.headers().location,base).href,url('/login?expired=1'));
+   await login(p,'second@example.invalid');await nav('/search?q=Click%20Track');
+   console.log('PASS Server-side inactivity expiration');
+  }
+  await p.evaluate(()=>{window.oldDocument=true;});
+  await p.context().clearCookies();
+  await nav('/discover').catch(()=>{});
+  await p.waitForURL(url('/discover'));
+  await p.locator('.discover-guest').waitFor();
+  assert.equal(await p.locator('#player-audio').count(),0,'Anonymous layout must not inherit authenticated Player DOM');
+  assert.equal(await p.evaluate(()=>window.oldDocument===true),false,'Identity change must replace the document');
+  const protectedResponse=await c.request.get(url('/songs/audio-quality?id=1'),{maxRedirects:0});
+  assert.equal(protectedResponse.status(),302);
+  await login(p,'fixture@example.invalid');await p.goto(url('/profile/appearance'));
+  await p.evaluate(()=>{window.bfFixture=true;});
+  await p.goto(url('/public/manifest.json'));
+  await p.evaluate(()=>history.back());
+  await p.waitForURL(url('/profile/appearance'),{waitUntil:'commit'});await p.locator('[data-signature-studio]').waitFor();
+  console.log('Same-account back used bfcache:',await p.evaluate(()=>window.bfFixture===true));
+  await p.evaluate(()=>sessionStorage.removeItem('vibebox-fixture-bfcache'));
+  await p.goto(url('/discover'));
+  assert.equal((await c.request.post(url('/logout'),{maxRedirects:0,form:{_token:await p.evaluate(()=>CSRF_TOKEN)}})).status(),302);
+  await p.evaluate(()=>history.back());
+  await p.waitForURL(url('/login'),{waitUntil:'commit'});
+  assert.equal(await p.locator('#player-audio').count(),0);
+  console.log('Browser restored a live document:',await p.evaluate(()=>sessionStorage.getItem('vibebox-fixture-bfcache')==='restored'));
+  assert.deepEqual(errors,[]);await c.close();
+  console.log('PASS URLs, assets, protected redirect, Back/Forward, reload and session transition '+base.pathname);
+ }finally{await b.close();}
+})().catch(e=>{console.error(e.stack);process.exitCode=1;});

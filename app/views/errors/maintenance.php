@@ -6,7 +6,10 @@
             <h1>Under Maintenance</h1>
             <p style="color:var(--text-muted)">Vibebox is currently being updated. Please check back shortly.</p>
             <?php if (!empty($_SESSION['user_id'])): ?>
-                <a href="<?= BASE_URL ?>/logout" class="btn btn-primary mt-3">Logout</a>
+                <form method="POST" action="<?= BASE_PATH ?>/logout">
+                    <input type="hidden" name="_token" value="<?= $_csrf_token ?>">
+                    <button type="submit" class="btn btn-primary mt-3">Logout</button>
+                </form>
             <?php endif; ?>
         </div>
     </div>
