@@ -49,6 +49,15 @@
     if (!res.ok) throw new Error(result.error || 'Could not save.');
     return result;
   }
+  function mixStatus(data, visibleKeys) {
+    if (!data.enabled) return 'Personalization is off. Browse the catalog below.';
+    if (!data.personal) return 'No personalized mixes yet. Browse the catalog below.';
+    var missing = [];
+    if (!visibleKeys.has('daily')) missing.push('Daily Mix');
+    if (!visibleKeys.has('discovery')) missing.push('Discovery Mix');
+    if (!missing.length) return '';
+    return missing.join(' and ') + (missing.length === 1 ? ' is' : ' are') + ' not ready. There are not enough matching tracks yet.';
+  }
   async function load(panel, preserveStatus) {
     if (controller) controller.abort();
     controller=new AbortController();
@@ -59,9 +68,10 @@
       if (!res.ok) throw new Error('Recommendations unavailable.');
       var data=await res.json();
       if (!panel.isConnected || active.signal.aborted) return;
-      var fragment=document.createDocumentFragment();
+      var fragment=document.createDocumentFragment(), visibleKeys=new Set();
       data.shelves.forEach(function (group) {
         if (!group.tracks.length || group.key==='catalog') return;
+        visibleKeys.add(group.key);
         var shelf=el('section','vibe-shelf');
         shelf.dataset.vibeMix=group.key;
         shelf._vibeTracks=group.tracks;
@@ -77,11 +87,10 @@
         shelf.append(cards);
         fragment.append(shelf);
       });
-      var has=Boolean(fragment.childElementCount);
       var hadFeedbackFocus=target.contains(document.activeElement);
       target.replaceChildren(fragment);
       window.VibeboxSignature?.refresh();
-      if (!preserveStatus) status.textContent=has?'':(data.enabled?'General picks are listed below.':'Personalization is off.');
+      if (!preserveStatus) status.textContent=mixStatus(data,visibleKeys);
       if (hadFeedbackFocus) status.focus({preventScroll:true});
     } catch (error) {
       if (!active.signal.aborted && panel.isConnected) status.textContent='Recommendations unavailable. Catalog picks are listed below.';

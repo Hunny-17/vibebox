@@ -1,6 +1,5 @@
 <?php require_once __DIR__ . '/../../../core/Validator.php'; ?>
 <?php require_once __DIR__ . '/signature_icons.php'; ?>
-<?php require_once __DIR__ . '/signature_icons.php'; ?>
 <!DOCTYPE html>
 <html lang="en" data-signature-account="<?= (int)($_SESSION['user_id'] ?? 0) ?>">
 <head>
@@ -21,7 +20,6 @@
     <?php require __DIR__ . '/styles.php'; ?>
     <link rel="stylesheet" href="<?= ASSET_URL ?>/assets/css/desktop.css?v=20260719-6" media="(min-width: 768px)">
     <link rel="stylesheet" href="<?= ASSET_URL ?>/assets/css/design-refinement.css?v=1">
-    <link rel="stylesheet" href="<?= ASSET_URL ?>/assets/css/bright-signature.css?v=1">
     <link rel="stylesheet" href="<?= ASSET_URL ?>/assets/css/bright-signature.css?v=1">
     <link rel="stylesheet" href="<?= ASSET_URL ?>/assets/css/mobile.css?v=25" media="(max-width: 767.98px)">
     <script>var BASE_URL = '<?= BASE_URL ?>'; var CSRF_TOKEN = '<?= $_SESSION['_csrf_token'] ?? '' ?>';</script>
@@ -59,7 +57,7 @@
     <script defer src="<?= ASSET_URL ?>/assets/js/player.js?v=24"></script>
     <script defer src="<?= ASSET_URL ?>/assets/js/context-menu.js?v=12"></script>
     <script defer src="<?= ASSET_URL ?>/assets/js/navigation.js?v=15"></script>
-    <script defer src="<?= ASSET_URL ?>/assets/js/vibe-intelligence.js?v=3"></script>
+    <script defer src="<?= ASSET_URL ?>/assets/js/vibe-intelligence.js?v=4"></script>
     <script defer src="<?= ASSET_URL ?>/assets/js/discovery.js?v=1"></script>
     <script defer src="<?= ASSET_URL ?>/assets/js/bright-signature.js?v=1"></script>
     <script defer src="<?= ASSET_URL ?>/assets/js/intelligent-search.js?v=1"></script>

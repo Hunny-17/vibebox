@@ -18,7 +18,7 @@
         </header>
 
         <?php
-        $renderShelf = static function (array $songs, array $options = []) use ($favorites): void {
+        $renderShelf = static function (array $songs, array $options = []) use ($favorites, $_csrf_token): void {
             $sectionId = $options['id'];
             $title = $options['title'];
             $emptyTitle = $options['emptyTitle'];
