@@ -23,7 +23,7 @@
                     $hue = abs($hash) % 360;
                     $initials = strtoupper(mb_substr($artist['artist'], 0, 2, 'UTF-8'));
                     ?>
-                    <a href="<?= BASE_URL ?>/artists/view?name=<?= urlencode($artist['artist']) ?>" class="artist-card" data-no-pjax>
+                    <a href="<?= BASE_URL ?>/artists/view?name=<?= urlencode($artist['artist']) ?>" class="artist-card">
                         <span class="artist-card-art" style="background:hsl(<?= $hue ?>,55%,40%)"><?= htmlspecialchars($initials) ?></span>
                         <span class="artist-card-name"><?= htmlspecialchars($artist['artist']) ?></span>
                         <span class="artist-card-meta">

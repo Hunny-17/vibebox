@@ -8,7 +8,7 @@
         $artistHue = abs($artistHash) % 360;
         $artistInitials = strtoupper(mb_substr($artistName, 0, 2, 'UTF-8'));
         ?>
-        <a class="artist-back-link" href="<?= BASE_URL ?>/artists" data-no-pjax>
+        <a class="artist-back-link" href="<?= BASE_URL ?>/artists">
             <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>All artists</span>
         </a>
         <section class="artist-detail-hero">

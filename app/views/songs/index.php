@@ -262,7 +262,7 @@ require __DIR__ . '/../partials/head.php'; ?>
                             </form>
                         </span>
                         <span class="s-col-play">
-                            <button class="play-btn" data-src="<?= UPLOAD_URL . htmlspecialchars($song['file_path']) ?>" title="Play" data-cover="<?= $coverUrl ?>"><svg class="ui-icon ui-icon-fill" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+                            <button class="play-btn" data-artist="<?= htmlspecialchars($song['artist'] ?? '', ENT_QUOTES, 'UTF-8') ?>" data-src="<?= UPLOAD_URL . htmlspecialchars($song['file_path']) ?>" title="Play" data-cover="<?= $coverUrl ?>"><svg class="ui-icon ui-icon-fill" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
                         </span>
                         <span class="s-col-q">
                             <button type="button" class="queue-add-btn" data-queue-add title="Add to queue">+</button>
