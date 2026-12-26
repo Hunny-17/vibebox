@@ -127,9 +127,9 @@ function publishManifest(string $manifest, array $tracks, int $version): void
 
 function runAnalyzer(): int
 {
-    $options = getopt('', ['track:', 'limit:', 'after:', 'dir:', 'manifest:', 'ffmpeg:', 'ffprobe:', 'features', 'force', 'help']);
+    $options = getopt('', ['track:', 'limit:', 'after:', 'dir:', 'manifest:', 'ffmpeg:', 'ffprobe:', 'features', 'waveform', 'force', 'help']);
     if (isset($options['help']) || (!isset($options['track']) && !isset($options['limit']))) {
-        echo "php app/tools/analyze_audio.php --track=FILE.mp3 | --limit=20 [--features] [--force]\n";
+        echo "php app/tools/analyze_audio.php --track=FILE.mp3 | --limit=20 [--features] [--waveform] [--force]\n";
         echo "Optional: --after=LAST_BASENAME --dir=PATH --manifest=PATH --ffmpeg=PATH --ffprobe=PATH\n";
         return isset($options['help']) ? 0 : 2;
     }
@@ -184,12 +184,21 @@ function runAnalyzer(): int
             $hasQuality=!$force && ($old['fingerprint'] ?? null)===$hash && ($old['version'] ?? null)===AudioQuality::VERSION;
             $hasFeatures=!$force && ($priorFeature['contentHash'] ?? null)===$hash && ($priorFeature['version'] ?? null)===AudioFeatures::VERSION;
             $entry=$hasQuality?$old:inspectAudio($path,$ffmpeg,$ffprobe);
+            $wave=isset($options['waveform']) && ($entry['status']??'')==='analyzed'
+                && (!$hasQuality || ($entry['wave']['version']??0)!==1);
+            if ($wave) {
+                [$code,$pcm]=analysisCommand([$ffmpeg,'-v','error','-nostdin','-xerror','-protocol_whitelist','file',
+                    '-i',$path,'-map','0:a:0','-ac','1','-ar','16000','-f','s16le','-'],120,64000001);
+                if ($code!==0 || strlen($pcm)>64000000) throw new RuntimeException('Waveform decode failed or too long.');
+                $entry['wave']=AudioQuality::peaks($pcm);
+                unset($pcm);
+            }
             $featureEntry=$features?($hasFeatures?$priorFeature:inspectFeatures($path,$ffmpeg,$entry)):null;
-            if (!$hasQuality || ($features && !$hasFeatures)) {
+            if ($wave || !$hasQuality || ($features && !$hasFeatures)) {
                 if ($stat!==AudioQuality::stat($path) || $hash!==hash_file('sha256',$path)) continue;
             }
             $counts[$hasQuality?'unchanged':$entry['status']]++;
-            $writeQuality=!$hasQuality || ($old['stat'] ?? null)!==$stat;
+            $writeQuality=$wave || !$hasQuality || ($old['stat'] ?? null)!==$stat;
             $writeFeatures=$features && (!$hasFeatures || ($priorFeature['stat'] ?? null)!==$stat);
             if ($writeQuality) {
                 $tracks[$name]=array_replace($entry,['fingerprint'=>$hash,'stat'=>$stat,'version'=>AudioQuality::VERSION,

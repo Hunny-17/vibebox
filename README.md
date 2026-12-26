@@ -1,4 +1,4 @@
-# Vibebox
+# Vibebox 4.0 | Social Listening
 
 Self-hosted music streaming web application built with vanilla PHP and MySQL.
 
@@ -8,6 +8,7 @@ Run from the project root with PHP CLI, FFmpeg and FFprobe available locally:
 
 ```sh
 php app/tools/analyze_audio.php --track=song_filename.mp3
+php app/tools/analyze_audio.php --track=song_filename.mp3 --waveform
 php app/tools/analyze_audio.php --limit=20
 ```
 
@@ -31,10 +32,12 @@ under `public/`. Album normalization is unavailable without album-wide measureme
 - Admin panel (manage songs, users, ban/unban, toggle roles)
 - Dark/light theme toggle
 - Responsive design
+- Community feed, Music Profile, Favorite DNA, Discover People, Taste Match and notifications
+- Timestamp comments and 15-second reposts; waveform data is optional
 
 ## Requirements
 
-- PHP 8.0+
+- PHP 8.1+ with PDO MySQL and mbstring
 - MySQL / MariaDB
 - Apache with mod_rewrite
 - Composer
@@ -48,7 +51,8 @@ under `public/`. Album normalization is unavailable without album-wide measureme
    ```
 3. Create a MySQL database named `vibebox` (or your preferred name):
    ```
-   mysql -u root -p < vibebox.sql
+   mysql -u root -p -e "CREATE DATABASE vibebox CHARACTER SET utf8mb4"
+   mysql -u root -p vibebox < vibebox.sql
    ```
 4. Install Composer dependencies:
    ```
@@ -57,7 +61,26 @@ under `public/`. Album normalization is unavailable without album-wide measureme
 5. Make sure Apache has `AllowOverride All` for the project directory
 6. Access the app at `http://localhost/vibebox`
 
-The app will auto-create missing tables/columns on first run.
+## Enabling Social Listening
+
+Use a maintenance window. Set `AUTO_MIGRATE=false` for controlled upgrades.
+Back up the database first, verify the dump by restoring it into an isolated
+instance, and compare schema and data. Do not rerun migrations already installed.
+For a fresh database, import these SQL files into the same database in order
+using phpMyAdmin or the MariaDB client (the redirection examples above use cmd or Bash):
+
+1. `migrations/20261213_listening_foundation.sql`
+2. `migrations/20261213_smart_library.sql`
+3. `migrations/20261213_vibeintelligence.sql`
+4. `migrations/20261220_social.sql`
+
+For an up-to-date 3.3.2 database with the first three migrations, apply only
+step 4. Verify eight new `vb_social_*` tables and unchanged existing data.
+Sign in and open `/community` under the configured base URL. Sharing is opt-in.
+Run the waveform command once per catalog basename, not on unrelated uploads.
+Keep the manifest private. Reverting the social schema with
+`migrations/rollback/20261220_social.sql` deletes social data; back it up first.
+MariaDB DDL is not transactional.
 
 ## Security
 

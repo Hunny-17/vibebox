@@ -60,7 +60,10 @@
         <span class="player-buffer-rail player-buffer-mobile"></span>
     </span>
     <span id="player-buffer-status" class="player-buffer-status" role="status"></span>
+    <?php // Soft navigation keeps the live deck. A second media element retains the parsed document.
+    if (($_SERVER['HTTP_X_VIBEBOX_NAVIGATION'] ?? '') !== '1'): ?>
     <audio id="player-audio" preload="none" data-player-scope="<?= (int) ($_SESSION['user_id'] ?? 0) ?: '' ?>"></audio>
+    <?php endif; ?>
 </div>
 
 <div id="queue-panel" class="queue-panel" style="display:none">

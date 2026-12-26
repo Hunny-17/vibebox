@@ -15,6 +15,9 @@
         <a href="<?= BASE_URL ?>/search" class="sidebar-link <?= ($active ?? '') === 'search' ? 'active' : '' ?>">
             <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><span>Search</span>
         </a>
+        <a href="<?= BASE_URL ?>/community" class="sidebar-link <?= ($active ?? '') === 'community' ? 'active' : '' ?>">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 7 0 0 1 14 0v2M16 4a4 4 0 0 1 0 8m2 2q4 2 4 7"/></svg><span>Community</span>
+        </a>
         <a href="<?= BASE_URL ?>/discover" class="sidebar-link <?= ($active ?? '') === 'discover' ? 'active' : '' ?>">
             <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg><span>Discover</span>
         </a>

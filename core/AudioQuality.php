@@ -3,6 +3,20 @@
 final class AudioQuality
 {
     public const VERSION = 1;
+
+    public static function peaks(string $pcm): array
+    {
+        $samples=intdiv(strlen($pcm),2);
+        if ($samples<220 || strlen($pcm)%2) throw new RuntimeException('Incomplete waveform.');
+        $wide=array_fill(0,220,0);
+        for ($i=0;$i<$samples;$i+=4096) {
+            foreach (unpack('v*',substr($pcm,$i*2,8192)) as $j=>$v) {
+                $k=intdiv(($i+$j-1)*220,$samples);
+                $wide[$k]=max($wide[$k],min($v,65536-$v));
+            }
+        }
+        return ['version'=>1,'wide'=>$wide,'narrow'=>array_map('max',array_chunk($wide,2))];
+    }
     public const MANIFEST = __DIR__ . '/../storage/audio-quality.json';
 
     public static function filename(string $name): bool

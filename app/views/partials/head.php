@@ -49,14 +49,16 @@
     </script>
     <script defer src="<?= ASSET_URL ?>/assets/js/offline.js?v=2"></script>
     <script defer src="<?= ASSET_URL ?>/assets/js/player-extras.js?v=3"></script>
-    <script defer src="<?= ASSET_URL ?>/assets/js/player-engine.js?v=6"></script>
+    <script defer src="<?= ASSET_URL ?>/assets/js/player-engine.js?v=7"></script>
     <script defer src="<?= ASSET_URL ?>/assets/js/player-motion.js?v=3"></script>
     <script defer src="<?= ASSET_URL ?>/assets/js/player-queue.js?v=1"></script>
     <script defer src="<?= ASSET_URL ?>/assets/js/player-experience.js?v=1"></script>
     <script defer src="<?= ASSET_URL ?>/assets/js/playback-data.js?v=1"></script>
-    <script defer src="<?= ASSET_URL ?>/assets/js/player.js?v=24"></script>
+    <script defer src="<?= ASSET_URL ?>/assets/js/player.js?v=25"></script>
     <script defer src="<?= ASSET_URL ?>/assets/js/context-menu.js?v=12"></script>
-    <script defer src="<?= ASSET_URL ?>/assets/js/navigation.js?v=15"></script>
+    <script defer src="<?= ASSET_URL ?>/assets/js/navigation.js?v=17"></script>
+    <link rel="stylesheet" href="<?= ASSET_URL ?>/assets/css/social.css?v=1">
+    <script defer src="<?= ASSET_URL ?>/assets/js/social.js?v=1"></script>
     <script defer src="<?= ASSET_URL ?>/assets/js/vibe-intelligence.js?v=4"></script>
     <script defer src="<?= ASSET_URL ?>/assets/js/discovery.js?v=1"></script>
     <script defer src="<?= ASSET_URL ?>/assets/js/bright-signature.js?v=1"></script>

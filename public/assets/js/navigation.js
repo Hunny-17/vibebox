@@ -19,6 +19,7 @@
     '/library',
     '/home',
     '/discover',
+    '/community',
     '/search',
     '/recommendations/settings',
     '/profile',
@@ -242,7 +243,7 @@
 
     return fetch(url.href, {
       credentials: 'same-origin',
-      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-Vibebox-Navigation': '1' },
       signal: requestController.signal
     })
       .then(function (response) {
@@ -293,7 +294,7 @@
       body: payload,
       signal: requestController.signal,
       credentials: 'same-origin',
-      headers: { 'X-Requested-With': 'XMLHttpRequest' }
+      headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-Vibebox-Navigation': '1' }
     })
       .then(function (response) {
         if (!response.ok) throw new Error('Form submission failed');

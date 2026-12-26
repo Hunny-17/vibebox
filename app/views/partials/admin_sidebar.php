@@ -6,6 +6,7 @@
 
     <nav class="sidebar-nav">
         <span class="sidebar-section-label">Overview</span>
+        <a href="<?= BASE_URL ?>/community?view=reports" class="sidebar-link">Community reports</a>
         <a href="<?= BASE_URL ?>/admin" class="sidebar-link <?= ($adminActive ?? '') === 'dashboard' ? 'active' : '' ?>">
             <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h6V4H4v9Z"/><path d="M14 20h6v-7h-6v7Z"/><path d="M14 4h6v5h-6V4Z"/><path d="M4 20h6v-3H4v3Z"/></svg><span>Dashboard</span>
         </a>

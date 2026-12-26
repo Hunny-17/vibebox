@@ -82,6 +82,7 @@
     }
     var audio = new Proxy({}, {
       get: function (_, prop) {
+        if (prop === 'removeEventListener') return events.removeEventListener.bind(events);
         if (prop === 'addEventListener') return function (name, handler, config) {
           if (!listeners.has(name)) {
             listeners.add(name);

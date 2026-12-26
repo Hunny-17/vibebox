@@ -139,7 +139,7 @@
       nextPlan(true, true);
       playSong(next.song, { fromQueue: next.fromQueue, handedOff: true, source: next.source });
     },
-    mayAdvance: function () { return !extras || !extras.blocksAdvance(); },
+    mayAdvance: function () { return !clip && (!extras || !extras.blocksAdvance()); },
     nativeFallback: function () {
       if (playbackData && currentSong) playbackData.bind(activeDeck(), currentSong, 6);
       ++playAttemptId;
@@ -380,9 +380,39 @@
     return window.VibeboxOffline ? window.VibeboxOffline.playbackUrl(src) : new URL(src, location.href).href;
   }
 
+  var clip = null, clipTimer;
+  function monitorClip() {
+    clearTimeout(clipTimer);
+    if (!clip || audio.paused || audio.seeking) return;
+    var remaining = clip.end - audio.currentTime;
+    if (remaining <= 0) {
+      var end = clip.end;
+      clip = null;
+      audio.pause();
+      audio.currentTime = end;
+    } else {
+      clipTimer = setTimeout(monitorClip, Math.max(12, remaining * 1000 / (audio.playbackRate || 1)));
+    }
+  }
+  ['playing','seeked','ratechange','pause','error'].forEach(function (event) {
+    audio.addEventListener(event, function () {
+      if (clip && event === 'playing' && !audio.seeking && clip.start > audio.currentTime + .1) {
+        // A server without byte ranges can silently restart a highlight at zero.
+        clip = null;
+        audio.pause();
+        window.dispatchEvent(new Event('vibebox:clip-unavailable'));
+      }
+      if (clip && (event === 'error' || (event === 'seeked' &&
+          (audio.currentTime < clip.start - .1 || audio.currentTime > clip.end + .1)))) clip = null;
+      monitorClip();
+    });
+  });
+
   function playSong(song, options) {
     if (!song || !song.src) return;
     options = options || {};
+    clearTimeout(clipTimer);
+    clip = options.clipEnd > options.startAt ? {start:options.startAt, end:options.clipEnd} : null;
     if (playbackData && !options.handedOff && !options.preloaded) {
       playbackData.end(activeDeck(), audio.ended ? 1 : (options.automatic ? 3 : 2));
     }
@@ -430,10 +460,15 @@
       audio.addEventListener('loadedmetadata', function resumeAt() {
         if (requestId === playRequestId && Number.isFinite(audio.duration) &&
             (!options.resumeDuration || (Math.abs(audio.duration - options.resumeDuration) <= Math.max(2, audio.duration * .02) && startAt < audio.duration - 5))) {
+          if (clip && (!audio.seekable.length || audio.seekable.end(audio.seekable.length-1)<startAt)) {
+            clip=null;
+            audio.pause();
+            window.dispatchEvent(new Event('vibebox:clip-unavailable'));
+            return;
+          }
           audio.currentTime = Math.min(startAt, audio.duration);
         }
-        audio.removeEventListener('loadedmetadata', resumeAt);
-      });
+      }, {once:true});
     }
     if (options.handedOff) {
       updatePlayUI(true);
@@ -1035,6 +1070,13 @@
   audio.addEventListener('ended', function () {
     if (!audio.ended) return;
     setBuffering(false);
+    if (clip) {
+      clearTimeout(clipTimer);
+      clip = null;
+      if (playbackData) playbackData.end(activeDeck(), 1);
+      updatePlayUI(false);
+      return;
+    }
     if (extras && extras.onEnd()) return;
     if (engine && engine.finish()) return;
     if (playbackData) playbackData.end(activeDeck(), 1);
@@ -1366,6 +1408,8 @@
 
   // Expose global API
   window.VibeboxPlayer = {
+    media: audio,
+    releaseClip: function () { clip = null; clearTimeout(clipTimer); },
     play: playSong,
     toggle: togglePlay,
     next: nextSong,

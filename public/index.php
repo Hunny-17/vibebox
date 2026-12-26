@@ -252,6 +252,10 @@ $router->post('/api/v1/listens/start', 'ApiController', 'startListen', ['apiAuth
 $router->post('/api/v1/listens/complete', 'ApiController', 'completeListen', ['apiAuth']);
 
 $router->get('/home', 'HomeController', 'index', ['auth']);
+$router->get('/community', 'SocialController', 'index', ['auth']);
+$router->get('/community/wave', 'SocialController', 'wave', ['auth']);
+$router->get('/community/data', 'SocialController', 'data', ['auth']);
+$router->post('/community/data', 'SocialController', 'data', ['auth']);
 $router->get('/discover', 'DiscoverController', 'index', ['optionalAuth']);
 $router->get('/search', 'SearchController', 'index', ['auth']);
 $router->get('/search/suggest', 'SearchController', 'suggest', ['auth']);
